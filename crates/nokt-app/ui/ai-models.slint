@@ -1,0 +1,301 @@
+// AI Grading Assistant UI view-models and thin L5 bindings (no business logic).
+
+export struct AiMessageRow {
+    role: int, // 0 = User, 1 = Assistant
+    text: string,
+    is-error: bool,
+}
+
+export struct AiDiffRow {
+    field: string,
+    base-text: string,
+    effective-text: string,
+    curve-replaced: bool,
+    boundary: bool,
+}
+
+export struct AiHintRow {
+    severity: int, // 0 = Info, 1 = Warning
+    text: string,
+}
+
+export struct AiProfileRow {
+    id: string,
+    name: string,
+    subtitle: string,
+    endpoint-badge: string,
+    active: bool,
+}
+
+export struct AiPresetRow {
+    id: string,
+    name: string,
+    category: string,
+    region-note: string,
+}
+
+export struct AiModelRow {
+    id: string,
+    label: string,
+    selected: bool,
+}
+
+export struct AiTestStatusRow {
+    kind: int, // 0 = EndpointAndAuth, 1 = StructuredPatch, 2 = VisionColorPatch
+    running: bool,
+    has-result: bool,
+    ok: bool,
+    summary: string,
+    detail: string,
+}
+
+export global AiSession {
+    // Active connection & model summary
+    in property <bool> configured: false;
+    in property <string> profile-id: "";
+    in property <string> profile-name: "";
+    in property <string> model-id: "";
+    in property <string> endpoint-badge: "";
+    in property <bool> endpoint-is-remote: false;
+    in property <string> target-host: "";
+    in property <bool> vision-usable: true;
+    in property <bool> text-usable: true;
+    in property <[AiProfileRow]> profile-choices;
+    in property <[AiModelRow]> model-choices;
+    in-out property <bool> model-picker-open: false;
+
+    // Input & turn controls
+    in-out property <int> input-mode: 0; // 0 = Vision+Data, 1 = DataOnly, 2 = DiagnoseVision, 3 = DiagnoseData
+    in-out property <bool> start-from-neutral: false;
+    in-out property <bool> enable-refine-review: false;
+    in-out property <string> prompt-draft: "";
+    in-out property <bool> outbound-open: false;
+    in property <string> outbound-summary: "";
+    in-out property <bool> text-input-focused: false;
+
+    // Session & request status
+    in property <int> phase-kind: 0; // 0=Idle,1=WaitingRaw,2=Preparing,3=Connecting,4=Generating,5=Refining,6=Stopped,7=Failed
+    in property <string> phase-label: "";
+    in property <string> error-text: "";
+    in property <string> streaming-text: "";
+    in property <bool> is-busy: false;
+    in property <bool> send-blocked: true;
+    in property <string> send-blocker-text: "";
+    in property <bool> quick-actions-visible: true;
+    in property <bool> has-session: false;
+    in property <bool> can-restore-previous: false;
+
+    // Explicit interactive confirmations
+    in-out property <bool> followup-confirm-open: false;
+    in property <bool> can-pin-reference: false;
+    in property <string> reference-name;
+    in-out property <string> confirm-reference-name;
+    callback pin-reference();
+    callback clear-reference();
+    in-out property <bool> remote-vision-confirm-open: false;
+    in property <string> remote-vision-host: "";
+    in property <int> remote-vision-edge: 768;
+
+    // Active proposal view
+    in property <bool> has-proposal: false;
+    in property <bool> proposal-stale: false;
+    in-out property <float> proposal-strength: 100.0;
+    in property <string> proposal-strength-text: "100%";
+    in property <bool> proposal-preview: false;
+    in property <bool> proposal-can-apply: false;
+    in property <bool> proposal-can-save-snapshot: false;
+    in property <bool> proposal-monochrome-switch: false;
+    in property <string> look-description;
+    in property <bool> proposal-has-alternatives: false;
+    in property <bool> proposal-has-refined: false;
+    in property <int> proposal-variant: 0; // 0 = Initial, 1 = Refined, 2 = B, 3 = C
+    in property <string> proposal-refine-note: "";
+    in property <string> proposal-usage: "";
+    in property <[AiDiffRow]> proposal-primary-diffs;
+    in property <[AiDiffRow]> proposal-all-diffs;
+    in-out property <bool> proposal-diff-expanded: false;
+    in property <[AiHintRow]> proposal-hints;
+
+    // Canvas AI compare & VRAM fallback
+    in property <bool> ai-split-active: false;
+    in property <bool> baseline-fallback: false;
+    in-out property <bool> hold-baseline: false;
+
+    // Conversation messages (untrusted plain text only)
+    in property <[AiMessageRow]> messages;
+
+    // Actions delegated to L5 shell -> L4 AppState
+    callback open-ai-settings();
+    callback select-profile(string);
+    callback select-model(string);
+    callback mode-changed();
+    callback send-prompt(string);
+    callback quick-action(int);
+    callback confirm-followup(int); // 0 = ContinueCurrentProposal, 1 = RestartFromCommitted
+    callback confirm-remote-vision();
+    callback dismiss-confirmations();
+    callback stop-request();
+    callback clear-session();
+    callback edit-message(int);
+    callback strength-changed(float);
+    callback strength-reset();
+    callback toggle-preview();
+    callback toggle-ai-split();
+    callback hold-baseline-changed(bool);
+    callback select-variant(int);
+    callback restore-previous();
+    callback apply-proposal();
+    callback save-snapshot();
+    callback discard-proposal();
+    callback blur-inputs();
+}
+
+export global LocalGrade {
+    // 0 = LLM Assistant, 1 = Offline Nokt Grade v0.8 MAX
+    in-out property <int> panel-mode: 0;
+    in property <bool> bundle-ready: false;
+    in property <string> bundle-dir: "";
+    in property <string> missing-summary: "";
+
+    in property <int> selected-slot: 0;
+    in property <int> light-mode: 0; // 0=AutoSmart, 1=SubjectPop, 2=GoldenBeam, 3=Off
+    in-out property <float> light-strength: 100.0;
+    in property <string> light-strength-text: "100%";
+
+    in property <bool> can-run: false;
+    in property <bool> has-reference: false;
+    in property <string> reference-name: "";
+    in property <string> status-badge: "";
+    in property <string> light-badge: "";
+
+    callback set-panel-mode(int);
+    callback run-slot(int);
+    callback run-reference-match();
+    callback select-light-mode(int);
+    callback light-strength-changed(float);
+    callback light-strength-committed(float);
+    callback light-strength-reset();
+}
+
+export global AiSettings {
+    in property <bool> loaded: false;
+    in property <bool> loading: false;
+    in property <bool> saving: false;
+    in property <bool> refreshing-models: false;
+    in property <string> status-text: "";
+    in property <bool> status-is-error: false;
+    in property <string> config-path: "";
+    in property <bool> keyring-available: true;
+
+    in property <[AiProfileRow]> profiles;
+    in property <[AiPresetRow]> presets;
+    in property <string> editing-profile-id: "";
+    in property <string> preset-note: "";
+    in property <[AiModelRow]> discovered-models;
+
+    // Editable profile draft (secret is strictly write-only; never echoed back)
+    in-out property <string> draft-name: "";
+    in-out property <int> draft-protocol: 0; // 0..8 matching AiProtocol::ALL
+    in-out property <int> draft-endpoint-mode: 0; // 0 = BaseUrl, 1 = FullRequestUrl
+    in-out property <string> draft-base-url: "";
+    in-out property <int> draft-auth: 0; // 0..6 matching AiAuthKind::ALL
+    in-out property <string> draft-custom-header: "";
+    in-out property <int> draft-azure-style: 0; // 0=V1Chat, 1=V1Responses, 2=LegacyChat
+    in-out property <string> draft-api-version: "";
+    in-out property <string> draft-vertex-project: "";
+    in-out property <string> draft-vertex-region: "us-central1";
+    in-out property <string> draft-vertex-publisher: "google";
+    in-out property <string> draft-model-id: "";
+    in-out property <string> draft-models-list-url: "";
+    in-out property <bool> draft-streaming: true;
+    in-out property <string> draft-timeout-secs: "60";
+    in-out property <int> draft-output-mode: 0; // 0..4 matching AiOutputMode
+    in-out property <int> draft-vision-cap: 0; // 0=Unknown, 1=Verified, 2=Unsupported, 3=UserSpecified
+    in-out property <int> draft-tool-cap: 0;
+    in-out property <int> draft-model-edge: 0; // 0=GlobalDefault, 1=512, 2=768, 3=1024
+
+    // Credential controls (write-only input; never displays stored value)
+    in property <string> draft-secret-state-label: "";
+    in property <bool> draft-has-secret: false;
+    in-out property <bool> draft-remember-secret: false;
+    in-out property <string> draft-env-var: "";
+    in-out property <string> draft-secret-input: "";
+
+    // Global defaults
+    in-out property <bool> global-exif-enabled: false;
+    in-out property <int> global-snapshot-edge: 1; // 0=512, 1=768, 2=1024
+    in-out property <bool> global-refine-default: false;
+    in-out property <int> global-history-turns: 6;
+    in-out property <string> global-timeout-secs: "60";
+
+    // Three independent connection tests
+    in property <AiTestStatusRow> test-endpoint;
+    in property <AiTestStatusRow> test-patch;
+    in property <AiTestStatusRow> test-vision;
+
+    // Callbacks
+    callback opened();
+    callback closed();
+    callback select-editing-profile(string);
+    callback new-profile();
+    callback apply-preset(string);
+    callback duplicate-profile();
+    callback delete-profile();
+    callback save-profile();
+    callback clear-secret();
+    callback unremember-secret();
+    callback refresh-models();
+    callback pick-discovered-model(string);
+    callback run-test(int); // 0=EndpointAndAuth, 1=StructuredPatch, 2=VisionColorPatch
+    callback save-global();
+}
+
+export struct LocalModelFileRow {
+    name: string,
+    status-label: string,
+    detail: string,
+    state-kind: int, // 0=Missing, 1=Present, 2=Verified, 3=Error
+}
+
+export global LocalModels {
+    in property <bool> busy: false;
+    in property <string> status-text: "";
+    in property <bool> status-is-error: false;
+    in property <string> config-path: "";
+
+    // ONNX Runtime state
+    in property <bool> ort-ready: false;
+    in property <string> ort-filename: "";
+    in property <string> ort-path: "";
+    in property <string> ort-badge: "";
+    in property <bool> ort-restart-required: false;
+    in property <bool> cpu-fallback-active: false;
+
+    // Nokt Grade v0.8 MAX pack
+    in property <bool> grade-visible: false;
+    in property <bool> grade-ready: false;
+    in property <bool> grade-has-error: false;
+    in property <string> grade-dir: "";
+    in property <string> grade-badge: "";
+    in property <[LocalModelFileRow]> grade-files;
+
+    // Semantic selection pack (U2-Netp / SkySeg)
+    in property <bool> semantic-ready: false;
+    in property <bool> semantic-has-error: false;
+    in property <string> semantic-dir: "";
+    in property <string> semantic-badge: "";
+    in property <[LocalModelFileRow]> semantic-files;
+
+    callback opened();
+    callback open-settings();
+    callback choose-ort-file();
+    callback reset-ort-path();
+    callback choose-grade-dir();
+    callback install-grade-files();
+    callback reset-grade-dir();
+    callback choose-semantic-dir();
+    callback install-semantic-files();
+    callback reset-semantic-dir();
+    callback verify-integrity();
+    callback reload-engines(bool); // false = standard accel, true = force CPU fallback
+}

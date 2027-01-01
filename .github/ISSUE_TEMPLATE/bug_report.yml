@@ -1,0 +1,66 @@
+name: Bug Report
+description: Report a crash, rendering artifact, UI layout glitch, or unexpected behavior in Nokt.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug! Please remove any personal paths or sensitive EXIF details before pasting logs.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Clear, concise description of the bug and what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Open folder / drag photo ...
+        2. Adjust ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Windows 11 (x64)
+        - Windows 10 (x64)
+        - macOS (Apple Silicon / arm64)
+        - macOS (Intel / x86_64)
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Nokt Version / Commit SHA
+      placeholder: "e.g., v0.1.0 or commit abc1234"
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU & Display Setup
+      placeholder: "e.g., NVIDIA RTX 4060 (DX12), 4K 150% scaling / Apple M2 Pro (Metal)"
+  - type: checkboxes
+    id: optional_components
+    attributes:
+      label: Optional Components Active
+      options:
+        - label: External codecs (LibRaw / ImageMagick / libheif)
+        - label: Offline ONNX Runtime & Nokt Grade v0.8 MAX
+        - label: Offline Semantic Masks (U²-Netp / SkySeg)
+        - label: AI Assistant (Local Ollama / LM Studio)
+        - label: AI Assistant (Remote Cloud LLM)
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant Logs / Screenshots
+      description: Paste any terminal output or attach screenshots (drag-and-drop).
+      render: text

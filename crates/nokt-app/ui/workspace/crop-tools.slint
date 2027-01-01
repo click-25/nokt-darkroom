@@ -1,0 +1,158 @@
+import { Correction } from "../models.slint";
+import { Studio } from "../studio.slint";
+
+export struct CropBox {
+    left: float,
+    top: float,
+    right: float,
+    bottom: float,
+}
+
+export global CropTools {
+    in-out property <float> ax;
+    in-out property <float> ay;
+    in-out property <float> bx: 1;
+    in-out property <float> by: 1;
+    in-out property <float> ratio;
+    in-out property <int> ratio-preset;
+    in-out property <CropBox> ratio-base: { left: 0, top: 0, right: 1, bottom: 1 };
+    in-out property <Correction> draft;
+    in-out property <Correction> initial-geometry;
+    in-out property <string> lens-status;
+    in-out property <bool> ruler;
+    in-out property <bool> golden;
+    in-out property <bool> can-undo;
+    in-out property <bool> can-redo;
+    in-out property <bool> text-input-focused;
+    in-out property <string> custom-w;
+    in-out property <string> custom-h;
+
+    callback hit-test(float, float, float, float, float, float) -> int;
+    callback drag-handle(CropBox, int, float, float, float, float) -> CropBox;
+    callback redraw(float, float, float, float, float, float) -> CropBox;
+    callback fit-ratio(CropBox, float, float) -> CropBox;
+    callback apply-custom-ratio(string, string) -> bool;
+    callback commit-draft();
+    callback clear-history();
+    callback undo();
+    callback redo();
+    callback crop-set(float, float, float, float);
+    callback begin-geometry();
+    callback preview-geometry();
+    callback lens-requested(bool);
+    callback straighten(float, float);
+
+    public function sync-ratio-base() {
+        CropTools.ratio-base = {
+            left: min(CropTools.ax, CropTools.bx),
+            top: min(CropTools.ay, CropTools.by),
+            right: max(CropTools.ax, CropTools.bx),
+            bottom: max(CropTools.ay, CropTools.by),
+        };
+    }
+
+    public function init-frame(crop-left: float, crop-top: float, crop-right: float, crop-bottom: float) {
+        Studio.dropper = false;
+        CropTools.ax = crop-left;
+        CropTools.ay = crop-top;
+        CropTools.bx = 1 - crop-right;
+        CropTools.by = 1 - crop-bottom;
+        CropTools.ratio = 0;
+        CropTools.ratio-preset = 0;
+        CropTools.custom-w = "";
+        CropTools.custom-h = "";
+        CropTools.sync-ratio-base();
+        CropTools.ruler = false;
+        CropTools.lens-status = "";
+    }
+
+    public function reset-frame() {
+        CropTools.ax = 0;
+        CropTools.ay = 0;
+        CropTools.bx = 1;
+        CropTools.by = 1;
+        CropTools.ratio = 0;
+        CropTools.ratio-preset = 0;
+        CropTools.custom-w = "";
+        CropTools.custom-h = "";
+        CropTools.sync-ratio-base();
+    }
+
+    public function reset-corrections() {
+        CropTools.draft = {
+            turns: 0, flip-x: false, flip-y: false, degrees: 0,
+            horizontal: 0, vertical: 0, distortion: 0,
+            a: 0, b: 0, c: 0, factor: 0,
+            vr: 0, cr: 0, br: 0, vb: 0, cb: 0, bb: 0,
+            k1: 0, k2: 0, k3: 0,
+        };
+        CropTools.reset-frame();
+        CropTools.ruler = false;
+        CropTools.lens-status = "";
+        CropTools.preview-geometry();
+        CropTools.commit-draft();
+    }
+
+    public function turn(clockwise: bool) {
+        let x = min(CropTools.ax, CropTools.bx);
+        let y = min(CropTools.ay, CropTools.by);
+        let u = max(CropTools.ax, CropTools.bx);
+        let v = max(CropTools.ay, CropTools.by);
+        CropTools.ax = clockwise ? 1 - v : y;
+        CropTools.ay = clockwise ? x : 1 - u;
+        CropTools.bx = clockwise ? 1 - y : v;
+        CropTools.by = clockwise ? u : 1 - x;
+        let rx = CropTools.ratio-base.left;
+        let ry = CropTools.ratio-base.top;
+        let ru = CropTools.ratio-base.right;
+        let rv = CropTools.ratio-base.bottom;
+        CropTools.ratio-base = {
+            left: clockwise ? 1 - rv : ry,
+            top: clockwise ? rx : 1 - ru,
+            right: clockwise ? 1 - ry : rv,
+            bottom: clockwise ? ru : 1 - rx,
+        };
+        CropTools.draft.turns = mod(CropTools.draft.turns + (clockwise ? 1 : 3), 4);
+        let flip = CropTools.draft.flip-x;
+        CropTools.draft.flip-x = CropTools.draft.flip-y;
+        CropTools.draft.flip-y = flip;
+        CropTools.ratio = CropTools.ratio > 0 ? 1 / max(CropTools.ratio, 0.001) : 0;
+        if CropTools.custom-w != "" || CropTools.custom-h != "" {
+            let old-w = CropTools.custom-w;
+            CropTools.custom-w = CropTools.custom-h;
+            CropTools.custom-h = old-w;
+        }
+        CropTools.preview-geometry();
+        CropTools.commit-draft();
+    }
+
+    public function flip-x() {
+        CropTools.draft.flip-x = !CropTools.draft.flip-x;
+        let l = 1 - max(CropTools.ax, CropTools.bx);
+        let r = 1 - min(CropTools.ax, CropTools.bx);
+        CropTools.ax = l;
+        CropTools.bx = r;
+        CropTools.sync-ratio-base();
+        CropTools.commit-draft();
+        CropTools.preview-geometry();
+    }
+
+    public function flip-y() {
+        CropTools.draft.flip-y = !CropTools.draft.flip-y;
+        let t = 1 - max(CropTools.ay, CropTools.by);
+        let b = 1 - min(CropTools.ay, CropTools.by);
+        CropTools.ay = t;
+        CropTools.by = b;
+        CropTools.sync-ratio-base();
+        CropTools.commit-draft();
+        CropTools.preview-geometry();
+    }
+
+    public pure function is-modified(crop-left: float, crop-top: float, crop-right: float, crop-bottom: float) -> bool {
+        return CropTools.draft != CropTools.initial-geometry
+            || abs(min(CropTools.ax, CropTools.bx) - crop-left) > 0.000001
+            || abs(min(CropTools.ay, CropTools.by) - crop-top) > 0.000001
+            || abs(max(CropTools.ax, CropTools.bx) - (1 - crop-right)) > 0.000001
+            || abs(max(CropTools.ay, CropTools.by) - (1 - crop-bottom)) > 0.000001;
+    }
+}

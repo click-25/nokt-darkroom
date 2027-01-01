@@ -1,0 +1,244 @@
+import { Palette, TypeScale, Metrics } from "theme.slint";
+import { L10n } from "l10n.slint";
+import { Shortcuts } from "shortcut-models.slint";
+import { GhostButton, DarkroomTextField, SectionHeader } from "controls.slint";
+
+export struct Knot { u: float, v: float }
+export struct SnapshotRow { name: string, raw-name: string, index: int }
+export global Studio {
+    in property <int> stars;
+    in property <bool> favorite;
+    in property <bool> rejected;
+    in property <bool> disk;
+    in-out property <bool> can-sample;
+    in property <bool> visible-selection;
+    in property <string> exif;
+    in property <[string]> steps;
+    in property <int> position;
+    in property <int> snapshots;
+    in property <[SnapshotRow]> snapshot-items;
+    in-out property <bool> text-input-focused: false;
+    in property <int> segments;
+    in property <int> max-segments: 256;
+    in-out property <bool> dropper;
+    in-out property <int> channel;
+    in property <[Knot]> points;
+    in property <string> curve-path;
+    callback mark(int);
+    callback snapshot(int,bool);
+    callback create-snapshot(string);
+    callback rename-snapshot(int,string);
+    callback blur-inputs();
+    callback seek(int);
+    callback pick(float,float,bool);
+    callback stroke(float,float,float,float);
+    callback switch-channel();
+    callback hit-point(length,length,length,length) -> int;
+    callback edit-point(int,float,float,bool) -> int;
+}
+
+component MarkButton inherits GhostButton {
+    accessible-label: self.tooltip;
+    accessible-enabled: self.enabled;
+    accessible-checkable: true;
+    accessible-checked: self.active;
+}
+
+export component StarButton inherits MarkButton {
+    in property <int> stars;
+    min-width: 26px;
+    label: root.stars == 0 ? "0" : (root.accent-only && !self.active ? "☆" : "★");
+    accessible-checked: Studio.stars == root.stars;
+    tooltip: root.stars == 0 ? (L10n.zh ? "清除星级" : "Clear Rating")
+        : L10n.zh ? "评定 " + root.stars + " 星" : "Rate " + root.stars + (root.stars == 1 ? " Star" : " Stars");
+    shortcut: root.stars == 0 ? Shortcuts.rate-clear : root.stars == 1 ? Shortcuts.rate-1
+        : root.stars == 2 ? Shortcuts.rate-2 : root.stars == 3 ? Shortcuts.rate-3
+        : root.stars == 4 ? Shortcuts.rate-4 : Shortcuts.rate-5;
+    active: root.stars > 0 && Studio.stars >= root.stars;
+    clicked => { Studio.mark(root.stars); }
+}
+
+export component FavoriteButton inherits MarkButton {
+    label: "♥";
+    tooltip: L10n.zh ? "收藏 / 取消收藏" : "Toggle Favorite";
+    shortcut: Shortcuts.toggle-favorite;
+    active: Studio.favorite;
+    clicked => { Studio.mark(6); }
+}
+
+export component RejectButton inherits MarkButton {
+    label: L10n.zh ? "废片" : "Reject";
+    tooltip: L10n.zh ? "标记 / 取消废片" : "Toggle Rejected";
+    shortcut: Shortcuts.toggle-rejected;
+    active: Studio.rejected;
+    clicked => { Studio.mark(7); }
+}
+
+component Rating inherits HorizontalLayout {
+    spacing: 1px;
+    height: Metrics.button;
+    for n in 6 : StarButton { stars: n; enabled: Studio.disk; }
+    FavoriteButton { enabled: Studio.disk; }
+    RejectButton { enabled: Studio.disk; }
+}
+
+export component InfoPanel inherits VerticalLayout {
+    in property <bool> show-rating: true;
+    in property <bool> show-header: true;
+    in property <string> title: "EXIF";
+    alignment: start;
+    spacing: Metrics.row-gap;
+    padding-right: 4px;
+    if root.show-rating : Rating {}
+    if root.show-header : SectionHeader { title: root.title; }
+    Text {
+        text: Studio.exif == "" ? (L10n.zh ? "无拍摄信息" : "No metadata") : Studio.exif;
+        color: Palette.muted; font-size: TypeScale.control; wrap: word-wrap;
+    }
+}
+
+export component HistoryPanel inherits VerticalLayout {
+    private property <bool> creating: false;
+    private property <string> new-name: "";
+    private property <int> renaming-index: -1;
+    private property <string> rename-draft: "";
+
+    function cancel-inline() {
+        root.creating = false;
+        root.renaming-index = -1;
+        Studio.text-input-focused = false;
+        Studio.blur-inputs();
+    }
+
+    alignment: start;
+    spacing: Metrics.row-gap;
+    padding-right: 4px;
+    padding-bottom: Metrics.group;
+    SectionHeader {
+        title: L10n.zh ? "编辑快照" : "Snapshots";
+        action-label: Studio.disk && !root.creating ? (L10n.zh ? "＋ 新建" : "+ Create") : "";
+        action-clicked => {
+            root.renaming-index = -1;
+            root.new-name = "";
+            root.creating = true;
+        }
+    }
+    if root.creating : HorizontalLayout {
+        spacing: Metrics.compact;
+        DarkroomTextField {
+            horizontal-stretch: 1;
+            text <=> root.new-name;
+            placeholder: L10n.zh
+                ? ("快照 " + (Studio.snapshots + 1) + "（可自定义名称）")
+                : ("Snapshot " + (Studio.snapshots + 1) + " (optional name)");
+            label: L10n.zh ? "快照名称" : "Snapshot name";
+            init => { self.focus-input(); }
+            focus-changed(f) => { Studio.text-input-focused = f; }
+            accepted => {
+                Studio.create-snapshot(root.new-name);
+                root.cancel-inline();
+            }
+            escape-pressed => { root.cancel-inline(); }
+        }
+        GhostButton {
+            primary: true;
+            dense: true;
+            height: Metrics.tab;
+            label: L10n.zh ? "保存" : "Save";
+            clicked => {
+                Studio.create-snapshot(root.new-name);
+                root.cancel-inline();
+            }
+        }
+        GhostButton {
+            dense: true;
+            height: Metrics.tab;
+            label: "×";
+            tooltip: L10n.zh ? "取消" : "Cancel";
+            clicked => { root.cancel-inline(); }
+        }
+    }
+    if Studio.snapshot-items.length == 0 && !root.creating : Text {
+        text: Studio.disk
+            ? (L10n.zh ? "保存不同修图版本，随时一键回溯对比。" : "Save named versions of your edit to compare and restore.")
+            : (L10n.zh ? "打开照片后可创建命名快照。" : "Open a photo to create named snapshots.");
+        wrap: word-wrap;
+        color: Palette.muted;
+        font-size: TypeScale.caption;
+    }
+    for snap in Studio.snapshot-items : VerticalLayout {
+        spacing: Metrics.compact;
+        if root.renaming-index != snap.index : HorizontalLayout {
+            spacing: Metrics.compact;
+            GhostButton {
+                horizontal-stretch: 1;
+                elide: true;
+                soft: true;
+                label: snap.name;
+                tooltip: snap.name + (L10n.zh ? " · 点击恢复" : " · Click to restore");
+                clicked => {
+                    root.cancel-inline();
+                    Studio.snapshot(snap.index, false);
+                }
+            }
+            GhostButton {
+                dense: true;
+                label: L10n.zh ? "改名" : "Ren";
+                tooltip: L10n.zh ? "重命名快照" : "Rename snapshot";
+                clicked => {
+                    root.creating = false;
+                    root.renaming-index = snap.index;
+                    root.rename-draft = snap.raw-name != "" ? snap.raw-name : snap.name;
+                }
+            }
+            GhostButton {
+                dense: true;
+                label: "×";
+                tooltip: L10n.zh ? "删除快照" : "Delete snapshot";
+                clicked => {
+                    root.cancel-inline();
+                    Studio.snapshot(snap.index, true);
+                }
+            }
+        }
+        if root.renaming-index == snap.index : HorizontalLayout {
+            spacing: Metrics.compact;
+            DarkroomTextField {
+                horizontal-stretch: 1;
+                text <=> root.rename-draft;
+                placeholder: L10n.zh ? "输入快照名称（留空恢复编号）…" : "Snapshot name (empty for default)…";
+                label: L10n.zh ? "重命名快照" : "Rename snapshot";
+                init => { self.focus-input(); }
+                focus-changed(f) => { Studio.text-input-focused = f; }
+                accepted => {
+                    Studio.rename-snapshot(snap.index, root.rename-draft);
+                    root.cancel-inline();
+                }
+                escape-pressed => { root.cancel-inline(); }
+            }
+            GhostButton {
+                primary: true;
+                dense: true;
+                height: Metrics.tab;
+                label: L10n.zh ? "确定" : "OK";
+                clicked => {
+                    Studio.rename-snapshot(snap.index, root.rename-draft);
+                    root.cancel-inline();
+                }
+            }
+            GhostButton {
+                dense: true;
+                height: Metrics.tab;
+                label: "×";
+                tooltip: L10n.zh ? "取消" : "Cancel";
+                clicked => { root.cancel-inline(); }
+            }
+        }
+    }
+    SectionHeader { title: L10n.zh ? "历史记录" : "History"; }
+    for step[i] in Studio.steps : GhostButton {
+        label: step;
+        active: Studio.steps.length - i - 1 == Studio.position;
+        clicked => { Studio.seek(Studio.steps.length - i - 1); }
+    }
+}

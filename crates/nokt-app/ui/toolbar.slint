@@ -1,0 +1,267 @@
+import { Palette, TypeScale, Metrics } from "theme.slint";
+import { L10n } from "l10n.slint";
+import { Workspaces } from "workspace/recent.slint";
+import { Shortcuts } from "shortcut-models.slint";
+import { Tool, GhostButton, ModeButton } from "controls.slint";
+import { ExportProgress } from "export.slint";
+import { CardStatus } from "workspace/card-status.slint";
+import { WindowDragArea } from "window-buttons.slint";
+
+// The console rail's title bar and command deck. The whole component lives on
+// the exposed right-hand face of the bottom console card; the photo card never
+// sits underneath these controls.
+export component Toolbar inherits Rectangle {
+    in property <bool> integrated;
+    callback toggle-maximize();
+    in property <int> photo-count;
+    in-out property <int> view-mode;
+    callback view-mode-changed(int);
+    callback open-file-requested();
+    callback open-folder-requested();
+    in property <bool> can-undo;
+    callback undo-requested();
+    in property <bool> can-redo;
+    callback redo-requested();
+    in property <bool> is-neutral;
+    callback reset-all();
+    in property <bool> has-disk-photo;
+    in-out property <bool> settings-open;
+    in property <bool> busy;
+    in property <string> export-status;
+    callback cancel-task();
+    in property <int> decode-stage;
+    in property <bool> cropping;
+    in-out property <bool> export-menu;
+    callback save-sidecar-requested();
+    in property <string> photo-title;
+
+    private property <bool> has-actions: root.photo-count > 0 || root.busy
+        || root.has-disk-photo || root.export-status != "";
+
+    height: Metrics.titlebar + Metrics.rail-row + (root.has-actions ? Metrics.rail-row : 0px) + Metrics.related + 1px;
+    background: transparent;
+    accessible-role: window-title-bar;
+
+    // Only unused space reaches this layer. Controls above it own their gestures.
+    if root.integrated : WindowDragArea {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        toggle-maximize => { root.toggle-maximize(); }
+    }
+
+    VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        spacing: 0px;
+
+        // Title row. Native window buttons are overlaid at the far right.
+        HorizontalLayout {
+            height: Metrics.titlebar;
+            cross-axis-alignment: center;
+            padding-left: Workspaces.card-total > 0 ? Metrics.gap : Metrics.rail-inset;
+            padding-right: root.integrated ? 3 * Metrics.caption-width + Metrics.related : Metrics.rail-inset;
+            spacing: Metrics.related;
+
+            Image {
+                width: 22px;
+                height: 22px;
+                source: @image-url("icons/Nokt.svg");
+                colorize: Palette.start-ink;
+            }
+            if Workspaces.card-total == 0 : Text {
+                text: "NOKT";
+                font-size: TypeScale.heading;
+                font-weight: 700;
+                letter-spacing: 2px;
+                color: Palette.ink;
+                vertical-alignment: center;
+            }
+            if Workspaces.card-total == 0 : Rectangle { width: Metrics.related; }
+
+            // Keep the active photo title visible while it fits; the rail width
+            // is also the window title anchor on the console face.
+            CardStatus {
+                title: root.photo-title;
+                library: root.view-mode == 1;
+                integrated: root.integrated;
+                toggle-maximize => { root.toggle-maximize(); }
+            }
+        }
+
+        // Command deck. One compact row works at the 300px minimum rail width.
+        // Elevated z keeps downward tooltips above the mode/action row below.
+        Rectangle {
+            height: Metrics.rail-row;
+            vertical-stretch: 0;
+            z: 2;
+            background: transparent;
+
+            HorizontalLayout {
+                x: 0px;
+                y: 0px;
+                width: 100%;
+                height: 100%;
+                cross-axis-alignment: center;
+                padding-left: Metrics.rail-inset;
+                padding-right: Metrics.rail-inset;
+                spacing: Metrics.compact;
+
+                Tool {
+                    width: Metrics.tab;
+                    height: Metrics.tab;
+                    glyph: @image-url("icons/Workspaces.svg");
+                    label: L10n.zh ? "工作空间" : "Workspaces";
+                    enabled: !root.busy && !root.cropping;
+                    clicked => { Workspaces.show(); }
+                }
+                Tool {
+                    width: Metrics.tab;
+                    height: Metrics.tab;
+                    glyph: @image-url("icons/FileImage.svg");
+                    label: L10n.btn-open-file;
+                    shortcut: Shortcuts.open-file;
+                    clicked => { root.open-file-requested(); }
+                }
+                Tool {
+                    width: Metrics.tab;
+                    height: Metrics.tab;
+                    glyph: @image-url("icons/FolderOpen.svg");
+                    label: L10n.btn-open-folder;
+                    shortcut: Shortcuts.open-folder;
+                    clicked => { root.open-folder-requested(); }
+                }
+                if root.view-mode == 0 : HorizontalLayout {
+                    cross-axis-alignment: center;
+                    spacing: Metrics.compact;
+                    Rectangle {
+                        width: 9px;
+                        height: 14px;
+                        Rectangle {
+                            x: 4px;
+                            width: 1px;
+                            height: 14px;
+                            background: Palette.divider;
+                        }
+                    }
+                    Tool {
+                        width: Metrics.tab;
+                        height: Metrics.tab;
+                        glyph: @image-url("icons/Undo2.svg");
+                        label: L10n.btn-undo;
+                        shortcut: Shortcuts.undo;
+                        enabled: root.can-undo;
+                        clicked => { root.undo-requested(); }
+                    }
+                    Tool {
+                        width: Metrics.tab;
+                        height: Metrics.tab;
+                        glyph: @image-url("icons/Redo2.svg");
+                        label: L10n.btn-redo;
+                        shortcut: Shortcuts.redo;
+                        enabled: root.can-redo;
+                        clicked => { root.redo-requested(); }
+                    }
+                    Tool {
+                        width: Metrics.tab;
+                        height: Metrics.tab;
+                        glyph: @image-url("icons/RotateCcw.svg");
+                        label: L10n.btn-reset;
+                        shortcut: Shortcuts.reset-all;
+                        enabled: !root.is-neutral && !root.cropping;
+                        clicked => { root.reset-all(); }
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Tool {
+                    width: Metrics.tab;
+                    height: Metrics.tab;
+                    glyph: @image-url("icons/Settings.svg");
+                    label: L10n.btn-settings;
+                    shortcut: Shortcuts.open-settings;
+                    at-right-edge: true;
+                    clicked => { root.settings-open = true; }
+                }
+            }
+        }
+
+        // Mode switch + save/export actions. Export progress replaces this row's
+        // normal content while a job is running so it remains readable.
+        if root.has-actions : HorizontalLayout {
+            height: Metrics.rail-row;
+            cross-axis-alignment: center;
+            padding-left: Metrics.rail-inset;
+            padding-right: Metrics.rail-inset;
+            spacing: Metrics.related;
+
+            if root.export-status != "" : ExportProgress {
+                horizontal-stretch: 1;
+                status: root.export-status;
+            }
+            if root.export-status == "" && root.photo-count > 0 : Rectangle {
+                height: Metrics.tab;
+                border-radius: Metrics.radius + 2px;
+                background: Palette.well;
+                HorizontalLayout {
+                    padding: 2px;
+                    spacing: 2px;
+                    ModeButton {
+                        label: L10n.mode-library;
+                        tooltip: L10n.zh ? "返回图库" : "Back to Library";
+                        shortcut: Shortcuts.toggle-library;
+                        active: root.view-mode == 1;
+                        clicked => { root.view-mode = 1; root.view-mode-changed(1); }
+                    }
+                    ModeButton {
+                        label: L10n.mode-develop;
+                        tooltip: L10n.zh ? "进入暗房" : "Switch to Develop";
+                        shortcut: Shortcuts.toggle-library;
+                        active: root.view-mode == 0;
+                        clicked => { root.view-mode = 0; root.view-mode-changed(0); }
+                    }
+                }
+            }
+            if root.export-status == "" : Rectangle { horizontal-stretch: 1; }
+            if root.busy : GhostButton {
+                soft: true;
+                height: Metrics.tab;
+                label: L10n.zh ? "取消任务" : "Cancel";
+                clicked => { root.cancel-task(); }
+            }
+            if root.has-disk-photo && !root.busy && root.export-status == "" : GhostButton {
+                soft: true;
+                primary: Workspaces.card-total > 0;
+                height: Metrics.tab;
+                label: L10n.zh ? "导出" : "Export";
+                tooltip: Workspaces.preview-only ? (L10n.zh ? "插回原卡即可导出" : "Reconnect the card to export") : (L10n.zh ? "导出照片" : "Export Photo");
+                shortcut: Shortcuts.export;
+                enabled: !root.cropping && !Workspaces.preview-only;
+                clicked => { root.export-menu = true; }
+            }
+            if root.has-disk-photo : GhostButton {
+                primary: Workspaces.card-total == 0 && !Workspaces.offline;
+                height: Metrics.tab;
+                min-width: 64px;
+                label: L10n.btn-save;
+                tooltip: L10n.zh ? "调整会自动保存在本机，点击立即保存" : "Edits are saved automatically on this computer. Click to save now.";
+                shortcut: Shortcuts.save-sidecar;
+                clicked => { root.save-sidecar-requested(); }
+            }
+        }
+
+        Rectangle { height: Metrics.related; }
+        HorizontalLayout {
+            height: 1px;
+            padding-left: Metrics.rail-inset;
+            padding-right: Metrics.rail-inset;
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 1px;
+                background: Palette.divider;
+            }
+        }
+    }
+}

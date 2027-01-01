@@ -1,0 +1,87 @@
+import { GhostButton, DarkroomTextField, UiLabel } from "../controls.slint";
+import { Palette, Metrics, TypeScale } from "../theme.slint";
+import { Studio } from "../studio.slint";
+import { L10n } from "../l10n.slint";
+import { MaskControls } from "bindings.slint";
+
+export component MaskLayerActions inherits VerticalLayout {
+    private property <bool> renaming;
+    private property <string> draft;
+    private property <int> selected: MaskControls.active-mask-index;
+    changed selected => { root.cancel(); }
+    function cancel() {
+        if root.renaming {
+            Studio.text-input-focused = false;
+            root.renaming = false;
+        }
+    }
+    function save() {
+        MaskControls.mask-rename(root.draft);
+        root.cancel();
+    }
+    spacing: Metrics.related;
+    if !root.renaming : HorizontalLayout {
+        spacing: Metrics.compact;
+        GhostButton {
+            horizontal-stretch: 1;
+            dense: true;
+            label: L10n.zh ? "重命名" : "Rename";
+            clicked => {
+                root.draft = MaskControls.active-name;
+                root.renaming = true;
+            }
+        }
+        GhostButton {
+            horizontal-stretch: 1;
+            dense: true;
+            label: L10n.zh ? "复制图层" : "Duplicate";
+            enabled: MaskControls.can-duplicate;
+            clicked => { MaskControls.mask-duplicate(); }
+        }
+    }
+    if root.renaming : HorizontalLayout {
+        spacing: Metrics.compact;
+        DarkroomTextField {
+            horizontal-stretch: 1;
+            text <=> root.draft;
+            placeholder: L10n.zh ? "图层名称" : "Layer name";
+            init => { self.focus-input(); }
+            focus-changed(f) => { Studio.text-input-focused = f; }
+            accepted => { root.save(); }
+            escape-pressed => { root.cancel(); }
+        }
+        GhostButton {
+            width: 48px;
+            primary: true;
+            dense: true;
+            label: L10n.zh ? "确定" : "OK";
+            clicked => { root.save(); }
+        }
+        GhostButton {
+            dense: true;
+            width: 62px;
+            label: L10n.zh ? "取消" : "Cancel";
+            clicked => { root.cancel(); }
+        }
+    }
+    if root.selected > 0 : VerticalLayout {
+        spacing: Metrics.compact;
+        UiLabel {
+            color: Palette.subtle;
+            font-size: TypeScale.caption;
+            wrap: word-wrap;
+            text: L10n.zh ? "与上方蒙版组合，共用它的局部调节" : "Combine with the mask above to share its adjustments.";
+        }
+        HorizontalLayout {
+            spacing: Metrics.compact;
+            for mode[i] in [L10n.zh ? "独立" : "Separate", L10n.zh ? "添加" : "Add",
+                L10n.zh ? "减去" : "Subtract", L10n.zh ? "相交" : "Intersect"] : GhostButton {
+                horizontal-stretch: 1;
+                dense: true;
+                label: mode;
+                active: MaskControls.active-operation == i;
+                clicked => { MaskControls.mask-combine(i); }
+            }
+        }
+    }
+}

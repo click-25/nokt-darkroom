@@ -1,0 +1,183 @@
+import { Palette, TypeScale, Metrics } from "../theme.slint";
+import { L10n } from "../l10n.slint";
+import { GhostButton, RailStatus } from "../controls.slint";
+import { HoverHint, HoverTooltip } from "../tooltip.slint";
+import { Shortcuts } from "../shortcut-models.slint";
+import { Studio, StarButton, FavoriteButton, RejectButton, InfoPanel } from "../studio.slint";
+import { FoldSection, InspectorView, ScrollPage } from "../inspector/sections.slint";
+import { Culling, LabelRow, LibraryChoiceRow } from "culling.slint";
+import { LibraryFilters } from "library-filters.slint";
+
+component PhotoMarks inherits FoldSection {
+    in property <bool> available;
+    title: L10n.zh ? "当前照片" : "Current photo";
+    closed <=> InspectorView.library-photo-closed;
+
+    LibraryChoiceRow {
+        title: L10n.zh ? "评分" : "Rating";
+        available: root.available;
+        cleared: Studio.stars == 0;
+        clear-tooltip: L10n.zh ? "清除星级" : "Clear rating";
+        clear-shortcut: Shortcuts.rate-clear;
+        clear => { Studio.mark(0); }
+        for i in 5 : StarButton {
+            stars: i + 1;
+            enabled: root.available;
+            accent-only: true;
+            preferred-width: 0px;
+            horizontal-stretch: 1;
+        }
+    }
+    LibraryChoiceRow {
+        title: L10n.zh ? "标记" : "Flag";
+        available: root.available;
+        cleared: !Studio.favorite && !Studio.rejected;
+        clear-tooltip: L10n.zh ? "清除标记" : "Clear flag";
+        clear => {
+            if Studio.favorite { favorite.clicked(); }
+            else if Studio.rejected { reject.clicked(); }
+        }
+        favorite := FavoriteButton {
+            label: L10n.zh ? "收藏" : "Favorite";
+            enabled: root.available;
+            dense: true;
+            preferred-width: 0px;
+            horizontal-stretch: 1;
+        }
+        reject := RejectButton {
+            enabled: root.available;
+            dense: true;
+            preferred-width: 0px;
+            horizontal-stretch: 1;
+        }
+        // Hide rejected is a filter only. Keep the two flag targets under their filters.
+        Rectangle { horizontal-stretch: 1; }
+    }
+    LabelRow { available: root.available; }
+}
+
+export component LibraryPanel inherits VerticalLayout {
+    in property <bool> busy;
+    in property <bool> picking;
+    in property <string> resolution-text;
+    in property <int> index;
+    in property <int> count;
+    in property <string> monitor-name;
+    callback develop();
+
+    private property <bool> can-recycle: !root.busy && !root.picking
+        && Culling.rejects > 0 && !Culling.moving;
+    private property <string> recycle-label: (L10n.zh ? "移入回收站 · " : "Move to Trash · ")
+        + Culling.rejects
+        + (L10n.zh ? " 张废片…" : Culling.rejects == 1 ? " reject…" : " rejects…");
+
+    min-height: 0px;
+    padding-left: Metrics.rail-inset;
+    padding-right: Metrics.rail-inset;
+    padding-bottom: Metrics.related;
+    spacing: Metrics.gap;
+
+    ScrollPage {
+        top-inset: Metrics.row-gap;
+        offset <=> InspectorView.library-offset;
+
+        VerticalLayout {
+            spacing: Metrics.group;
+            padding-bottom: Metrics.gap;
+
+            LibraryFilters {}
+
+            if Studio.visible-selection : PhotoMarks {
+                available: Studio.visible-selection && !root.picking;
+            }
+
+            if Studio.visible-selection : FoldSection {
+                title: L10n.zh ? "照片信息" : "Photo info";
+                closed <=> InspectorView.library-info-closed;
+
+                InfoPanel {
+                    show-rating: false;
+                    show-header: false;
+                }
+            }
+        }
+    }
+
+    // Contextual recycle bar: only appears once at least one visible photo is rejected.
+    if Culling.rejects > 0 : Rectangle {
+        vertical-stretch: 0;
+        height: Metrics.tab;
+        border-radius: Metrics.radius;
+        border-width: 1px;
+        border-color: root.can-recycle ? Palette.accent-text : Palette.divider;
+        background: !root.can-recycle ? transparent :
+            trash-ta.pressed ? Palette.pressed :
+            trash-ta.has-hover ? Palette.selected : Palette.error-bg;
+        accessible-role: button;
+        accessible-label: root.recycle-label;
+        accessible-action-default => { if root.can-recycle { Culling.review(); } }
+
+        Text {
+            x: 9px;
+            width: max(0px, parent.width - 18px);
+            height: parent.height;
+            text: root.recycle-label;
+            font-size: TypeScale.control;
+            font-weight: 600;
+            color: root.can-recycle ? Palette.error : Palette.disabled;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: TextOverflow.elide;
+        }
+        trash-ta := TouchArea {
+            enabled: root.can-recycle;
+            mouse-cursor: root.can-recycle ? pointer : default;
+            clicked => {
+                HoverTooltip.hide();
+                Culling.review();
+            }
+        }
+        HoverHint {
+            active: trash-ta.has-hover && !trash-ta.pressed;
+            label: L10n.zh ? "仅当前筛选结果中的废片" : "Only visible rejected photos";
+            anchor-x: parent.absolute-position.x;
+            anchor-y: parent.absolute-position.y;
+            anchor-w: parent.width;
+            anchor-h: parent.height;
+        }
+    }
+
+    HorizontalLayout {
+        vertical-stretch: 0;
+        height: Metrics.tab;
+        spacing: Metrics.related;
+        GhostButton {
+            height: Metrics.tab;
+            label: Culling.pin >= 0 ? (L10n.zh ? "退出对比" : "End compare") : (L10n.zh ? "双图对比" : "Compare");
+            active: Culling.pin >= 0;
+            soft: true;
+            enabled: Culling.pin >= 0 || (Culling.ready && Culling.can-compare && !root.picking);
+            clicked => {
+                if Culling.pin >= 0 { Culling.end-comparison(); }
+                else { Culling.compare(); }
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        GhostButton {
+            height: Metrics.tab;
+            primary: true;
+            label: L10n.open-develop;
+            shortcut: Shortcuts.toggle-library;
+            enabled: Studio.visible-selection;
+            clicked => { root.develop(); }
+        }
+    }
+
+    Rectangle { height: 1px; background: Palette.divider; }
+    RailStatus {
+        resolution-text: Studio.visible-selection ? root.resolution-text : "";
+        index: root.index;
+        count: root.count;
+        monitor-name: root.monitor-name;
+    }
+}

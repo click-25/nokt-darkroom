@@ -1,0 +1,353 @@
+import { Palette } from "../theme.slint";
+import { CropBox, CropTools } from "crop-tools.slint";
+export { CropBox, CropTools }
+
+component CropEdgeBar inherits Rectangle {
+    in property <length> cx;
+    in property <length> cy;
+    in property <length> bar-w;
+    in property <length> bar-h;
+    in property <bool> active;
+
+    x: root.cx - self.width / 2;
+    y: root.cy - self.height / 2;
+    width: root.bar-w + 2px;
+    height: root.bar-h + 2px;
+    border-radius: 2px;
+    border-width: 1px;
+    border-color: #000000b8;
+    background: root.active ? Palette.accent : Palette.on-overlay;
+}
+
+component CropCornerBracket inherits Rectangle {
+    in property <length> cx;
+    in property <length> cy;
+    in property <length> arm;
+    in property <bool> right-side;
+    in property <bool> bottom-side;
+    in property <bool> active;
+
+    private property <length> thick: root.active ? 3.5px : 3px;
+    private property <length> ox: root.right-side ? root.cx + 1.5px - root.arm : root.cx - 1.5px;
+    private property <length> oy: root.bottom-side ? root.cy + 1.5px - root.arm : root.cy - 1.5px;
+    private property <length> hx: root.ox;
+    private property <length> hy: root.bottom-side ? root.cy + 1.5px - root.thick : root.cy - 1.5px;
+    private property <length> vx: root.right-side ? root.cx + 1.5px - root.thick : root.cx - 1.5px;
+    private property <length> vy: root.oy;
+    private property <color> fill: root.active ? Palette.accent : Palette.on-overlay;
+
+    x: 0px;
+    y: 0px;
+    width: 100%;
+    height: 100%;
+
+    // Dark halo layer underneath both arms so the L-corner joins seamlessly.
+    Rectangle {
+        x: root.hx - 1px;
+        y: root.hy - 1px;
+        width: root.arm + 2px;
+        height: root.thick + 2px;
+        border-radius: 1.5px;
+        background: #000000b8;
+    }
+    Rectangle {
+        x: root.vx - 1px;
+        y: root.vy - 1px;
+        width: root.thick + 2px;
+        height: root.arm + 2px;
+        border-radius: 1.5px;
+        background: #000000b8;
+    }
+    Rectangle {
+        x: root.hx;
+        y: root.hy;
+        width: root.arm;
+        height: root.thick;
+        border-radius: 1px;
+        background: root.fill;
+    }
+    Rectangle {
+        x: root.vx;
+        y: root.vy;
+        width: root.thick;
+        height: root.arm;
+        border-radius: 1px;
+        background: root.fill;
+    }
+}
+
+export component CropOverlay inherits Rectangle {
+    in property <length> img-x;
+    in property <length> img-y;
+    in property <length> img-w;
+    in property <length> img-h;
+    in property <float> image-aspect: 1.0;
+    callback focus-canvas();
+
+    private property <float> n-left: min(CropTools.ax, CropTools.bx);
+    private property <float> n-top: min(CropTools.ay, CropTools.by);
+    private property <float> n-right: max(CropTools.ax, CropTools.bx);
+    private property <float> n-bottom: max(CropTools.ay, CropTools.by);
+    private property <length> left: root.img-x + root.n-left * root.img-w;
+    private property <length> top: root.img-y + root.n-top * root.img-h;
+    private property <length> right: root.img-x + root.n-right * root.img-w;
+    private property <length> bottom: root.img-y + root.n-bottom * root.img-h;
+    private property <length> cw: max(0px, root.right - root.left);
+    private property <length> ch: max(0px, root.bottom - root.top);
+    private property <length> corner-arm: clamp(min(root.cw, root.ch) * 0.24, 8px, 20px);
+    private property <length> edge-w: clamp(root.cw * 0.22, 12px, 28px);
+    private property <length> edge-h: clamp(root.ch * 0.22, 12px, 28px);
+
+    // 1..4 = NW/NE/SW/SE corners, 5..8 = N/S/W/E edges, 9 = move interior, 10 = redraw outside
+    private property <int> hover-target: 0;
+    private property <int> drag-mode: 0;
+    private property <bool> ruler-dragging: false;
+    private property <bool> moved-during-drag: false;
+    private property <length> press-x;
+    private property <length> press-y;
+    private property <float> press-u;
+    private property <float> press-v;
+    private property <CropBox> init-box: { left: 0, top: 0, right: 1, bottom: 1 };
+
+    private property <bool> dragging: root.drag-mode > 0 && (root.drag-mode != 10 || root.moved-during-drag);
+    private property <int> active-target: CropTools.ruler ? 0 : (root.drag-mode > 0 ? root.drag-mode : (ta.has-hover ? root.hover-target : 0));
+    private property <color> scrim-color: root.dragging && !CropTools.ruler ? #00000080 : #000000a8;
+    private property <color> grid-color: root.dragging ? #ffffff88 : #ffffff52;
+
+    function hit-test(mx: float, my: float) -> int {
+        return CropTools.hit-test(root.left / 1px, root.top / 1px, root.right / 1px, root.bottom / 1px, mx, my);
+    }
+
+    function apply-box(box: CropBox) {
+        CropTools.ax = box.left;
+        CropTools.ay = box.top;
+        CropTools.bx = box.right;
+        CropTools.by = box.bottom;
+    }
+
+    function finish-frame-edit() {
+        CropTools.sync-ratio-base();
+        CropTools.commit-draft();
+    }
+
+    // Cropped-out dimming scrim strictly bounded to the displayed photograph.
+    Rectangle { x: root.img-x; y: root.img-y; width: root.img-w; height: max(0px, root.top - root.img-y); background: root.scrim-color; }
+    Rectangle { x: root.img-x; y: root.bottom; width: root.img-w; height: max(0px, root.img-y + root.img-h - root.bottom); background: root.scrim-color; }
+    Rectangle { x: root.img-x; y: root.top; width: max(0px, root.left - root.img-x); height: root.ch; background: root.scrim-color; }
+    Rectangle { x: root.right; y: root.top; width: max(0px, root.img-x + root.img-w - root.right); height: root.ch; background: root.scrim-color; }
+
+    // Composition guides (Rule of Thirds or Golden Ratio).
+    for pos in [CropTools.golden ? 0.382 : 1 / 3, CropTools.golden ? 0.618 : 2 / 3] : Rectangle {
+        x: root.left + pos * root.cw;
+        y: root.top;
+        width: 1px;
+        height: root.ch;
+        background: root.grid-color;
+    }
+    for pos in [CropTools.golden ? 0.382 : 1 / 3, CropTools.golden ? 0.618 : 2 / 3] : Rectangle {
+        x: root.left;
+        y: root.top + pos * root.ch;
+        width: root.cw;
+        height: 1px;
+        background: root.grid-color;
+    }
+
+    // Subtle center alignment reticle while repositioning the crop box.
+    if root.drag-mode == 9 && root.moved-during-drag && root.cw > 36px && root.ch > 36px : Rectangle {
+        x: root.left + root.cw / 2 - 6px;
+        y: root.top + root.ch / 2 - 6px;
+        width: 12px;
+        height: 12px;
+        Rectangle { x: 0px; y: 5.5px; width: 12px; height: 1px; background: #ffffffaa; }
+        Rectangle { x: 5.5px; y: 0px; width: 1px; height: 12px; background: #ffffffaa; }
+    }
+
+    // Crisp outer crop border with dark contrast halo (never clipped at 100% frame).
+    Rectangle {
+        x: root.left - 1px;
+        y: root.top - 1px;
+        width: root.cw + 2px;
+        height: root.ch + 2px;
+        border-width: 1px;
+        border-color: #00000099;
+        background: transparent;
+    }
+    Rectangle {
+        x: root.left;
+        y: root.top;
+        width: root.cw;
+        height: root.ch;
+        border-width: 1px;
+        border-color: Palette.on-overlay;
+        background: transparent;
+    }
+
+    // Full-edge highlight when hovering or dragging one of the 4 edges.
+    if root.active-target == 5 : Rectangle { x: root.left; y: root.top - 0.5px; width: root.cw; height: 2px; background: Palette.accent; }
+    if root.active-target == 6 : Rectangle { x: root.left; y: root.bottom - 1.5px; width: root.cw; height: 2px; background: Palette.accent; }
+    if root.active-target == 7 : Rectangle { x: root.left - 0.5px; y: root.top; width: 2px; height: root.ch; background: Palette.accent; }
+    if root.active-target == 8 : Rectangle { x: root.right - 1.5px; y: root.top; width: 2px; height: root.ch; background: Palette.accent; }
+
+    // 4 Edge midpoint bars + 4 Corner L-brackets.
+    if !CropTools.ruler && root.cw >= 46px : CropEdgeBar {
+        cx: root.left + root.cw / 2; cy: root.top + 0.5px;
+        bar-w: root.edge-w; bar-h: root.active-target == 5 ? 4px : 3px;
+        active: root.active-target == 5;
+    }
+    if !CropTools.ruler && root.cw >= 46px : CropEdgeBar {
+        cx: root.left + root.cw / 2; cy: root.bottom - 0.5px;
+        bar-w: root.edge-w; bar-h: root.active-target == 6 ? 4px : 3px;
+        active: root.active-target == 6;
+    }
+    if !CropTools.ruler && root.ch >= 46px : CropEdgeBar {
+        cx: root.left + 0.5px; cy: root.top + root.ch / 2;
+        bar-w: root.active-target == 7 ? 4px : 3px; bar-h: root.edge-h;
+        active: root.active-target == 7;
+    }
+    if !CropTools.ruler && root.ch >= 46px : CropEdgeBar {
+        cx: root.right - 0.5px; cy: root.top + root.ch / 2;
+        bar-w: root.active-target == 8 ? 4px : 3px; bar-h: root.edge-h;
+        active: root.active-target == 8;
+    }
+    if !CropTools.ruler : CropCornerBracket { cx: root.left; cy: root.top; arm: root.corner-arm; active: root.active-target == 1; }
+    if !CropTools.ruler : CropCornerBracket { cx: root.right; cy: root.top; arm: root.corner-arm; right-side: true; active: root.active-target == 2; }
+    if !CropTools.ruler : CropCornerBracket { cx: root.left; cy: root.bottom; arm: root.corner-arm; bottom-side: true; active: root.active-target == 3; }
+    if !CropTools.ruler : CropCornerBracket { cx: root.right; cy: root.bottom; arm: root.corner-arm; right-side: true; bottom-side: true; active: root.active-target == 4; }
+
+    // Straighten ruler guide with exact pixel viewbox.
+    if CropTools.ruler && root.ruler-dragging : Path {
+        width: 100%; height: 100%;
+        viewbox-x: 0; viewbox-y: 0;
+        viewbox-width: max(self.width / 1px, 1.0);
+        viewbox-height: max(self.height / 1px, 1.0);
+        stroke: #000000aa; stroke-width: 4px;
+        MoveTo { x: root.press-x / 1px; y: root.press-y / 1px; }
+        LineTo { x: ta.mouse-x / 1px; y: ta.mouse-y / 1px; }
+    }
+    if CropTools.ruler && root.ruler-dragging : Path {
+        width: 100%; height: 100%;
+        viewbox-x: 0; viewbox-y: 0;
+        viewbox-width: max(self.width / 1px, 1.0);
+        viewbox-height: max(self.height / 1px, 1.0);
+        stroke: Palette.accent; stroke-width: 2px;
+        MoveTo { x: root.press-x / 1px; y: root.press-y / 1px; }
+        LineTo { x: ta.mouse-x / 1px; y: ta.mouse-y / 1px; }
+    }
+
+    ta := TouchArea {
+        width: 100%;
+        height: 100%;
+        mouse-cursor:
+            CropTools.ruler ? MouseCursor.crosshair :
+            root.active-target == 1 || root.active-target == 4 ? MouseCursor.nwse-resize :
+            root.active-target == 2 || root.active-target == 3 ? MouseCursor.nesw-resize :
+            root.active-target == 5 || root.active-target == 6 ? MouseCursor.ns-resize :
+            root.active-target == 7 || root.active-target == 8 ? MouseCursor.ew-resize :
+            root.active-target == 9 ? (self.pressed ? MouseCursor.grabbing : MouseCursor.grab) :
+            MouseCursor.crosshair;
+
+        double-clicked => {
+            if !CropTools.ruler {
+                let hit = root.hit-test(self.mouse-x / 1px, self.mouse-y / 1px);
+                if hit == 0 || hit == 9 {
+                    CropTools.reset-corrections();
+                }
+            }
+        }
+
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                if CropTools.text-input-focused {
+                    root.focus-canvas();
+                }
+                let mx = self.mouse-x / 1px;
+                let my = self.mouse-y / 1px;
+                root.press-x = self.mouse-x;
+                root.press-y = self.mouse-y;
+                root.press-u = (self.mouse-x - root.img-x) / max(root.img-w, 1px);
+                root.press-v = (self.mouse-y - root.img-y) / max(root.img-h, 1px);
+                root.init-box = { left: root.n-left, top: root.n-top, right: root.n-right, bottom: root.n-bottom };
+                root.moved-during-drag = false;
+                if CropTools.ruler {
+                    root.ruler-dragging = true;
+                } else {
+                    let hit = root.hit-test(mx, my);
+                    root.hover-target = hit;
+                    let inside-photo = self.mouse-x >= root.img-x && self.mouse-x <= root.img-x + root.img-w
+                        && self.mouse-y >= root.img-y && self.mouse-y <= root.img-y + root.img-h;
+                    root.drag-mode = hit > 0 ? hit : (inside-photo ? 10 : 0);
+                }
+            } else if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left) || e.kind == PointerEventKind.cancel {
+                if root.ruler-dragging {
+                    root.ruler-dragging = false;
+                    if e.kind == PointerEventKind.up {
+                        CropTools.straighten((self.mouse-x - root.press-x) / 1px, (self.mouse-y - root.press-y) / 1px);
+                        CropTools.ruler = false;
+                    }
+                } else if root.drag-mode == 10 {
+                    if e.kind == PointerEventKind.cancel || !root.moved-during-drag
+                        || abs(CropTools.bx - CropTools.ax) < 0.01 || abs(CropTools.by - CropTools.ay) < 0.01
+                    {
+                        root.apply-box(root.init-box);
+                    } else {
+                        root.finish-frame-edit();
+                    }
+                } else if root.drag-mode > 0 {
+                    if e.kind == PointerEventKind.cancel {
+                        root.apply-box(root.init-box);
+                    } else if root.moved-during-drag {
+                        root.finish-frame-edit();
+                    }
+                }
+                root.drag-mode = 0;
+                root.moved-during-drag = false;
+                root.hover-target = CropTools.ruler ? 0 : root.hit-test(self.mouse-x / 1px, self.mouse-y / 1px);
+            }
+        }
+
+        moved => {
+            let mx = self.mouse-x / 1px;
+            let my = self.mouse-y / 1px;
+            if !self.pressed || root.drag-mode == 0 {
+                root.hover-target = CropTools.ruler ? 0 : root.hit-test(mx, my);
+                return;
+            }
+            if CropTools.ruler {
+                return;
+            }
+            let dist = sqrt(((self.mouse-x - root.press-x) / 1px) * ((self.mouse-x - root.press-x) / 1px)
+                + ((self.mouse-y - root.press-y) / 1px) * ((self.mouse-y - root.press-y) / 1px));
+            if root.drag-mode == 10 {
+                if !root.moved-during-drag && dist < 6.0 {
+                    return;
+                }
+                root.moved-during-drag = true;
+                let cur-u = clamp((self.mouse-x - root.img-x) / max(root.img-w, 1px), 0.0, 1.0);
+                let cur-v = clamp((self.mouse-y - root.img-y) / max(root.img-h, 1px), 0.0, 1.0);
+                root.apply-box(CropTools.redraw(
+                    clamp(root.press-u, 0.0, 1.0),
+                    clamp(root.press-v, 0.0, 1.0),
+                    cur-u,
+                    cur-v,
+                    CropTools.ratio,
+                    root.image-aspect,
+                ));
+            } else {
+                if !root.moved-during-drag && dist < 0.5 {
+                    return;
+                }
+                root.moved-during-drag = true;
+                let cur-u = (self.mouse-x - root.img-x) / max(root.img-w, 1px);
+                let cur-v = (self.mouse-y - root.img-y) / max(root.img-h, 1px);
+                root.apply-box(CropTools.drag-handle(
+                    root.init-box,
+                    root.drag-mode,
+                    cur-u - root.press-u,
+                    cur-v - root.press-v,
+                    CropTools.ratio,
+                    root.image-aspect,
+                ));
+            }
+        }
+    }
+}

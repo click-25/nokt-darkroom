@@ -1,0 +1,437 @@
+import { Palette, TypeScale, Metrics } from "theme.slint";
+import { L10n } from "l10n.slint";
+import { DarkroomSlider } from "slider.slint";
+import { DarkroomTextField, GhostButton, TogglePill } from "controls.slint";
+import { ExportConfig } from "export-models.slint";
+
+component OptionCard inherits Rectangle {
+    in property <string> title;
+    border-radius: Metrics.radius;
+    background: Palette.bar;
+
+    VerticalLayout {
+        padding: Metrics.gap;
+        spacing: Metrics.gap;
+        Text {
+            text: root.title;
+            font-size: TypeScale.caption;
+            font-weight: 700;
+            color: Palette.muted;
+        }
+        @children
+    }
+}
+
+component MetadataOptions inherits OptionCard {
+    in property <int> scope;
+    callback restore-modal-focus();
+    title: L10n.zh ? "元数据与文件命名" : "METADATA & FILE NAMING";
+
+    HorizontalLayout {
+        spacing: Metrics.compact;
+        for name[i] in [
+            L10n.zh ? "常用 EXIF（去 GPS）" : "Basic EXIF (no GPS)",
+            L10n.zh ? "常用 EXIF + GPS" : "Basic EXIF + GPS",
+            L10n.zh ? "移除 EXIF" : "Strip EXIF"
+        ] : GhostButton {
+            horizontal-stretch: 1;
+            dense: true;
+            label: name;
+            active: ExportConfig.metadata == i;
+            tooltip: i == 2
+                ? (L10n.zh ? "不写入拍摄信息和 GPS，保留 ICC 色彩配置。" : "Remove camera data and GPS. Keep the ICC color profile.")
+                : (L10n.zh ? "保留机身、镜头、曝光、拍摄时间等常用字段，不复制厂商私有数据。"
+                    : "Keep common fields such as camera, lens, exposure and capture time. Excludes maker notes.");
+            clicked => {
+                ExportConfig.metadata = i;
+                ExportConfig.options-commit();
+            }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: Metrics.gap;
+        Text {
+            text: L10n.zh ? "命名模板" : "Naming";
+            font-size: TypeScale.caption;
+            color: Palette.muted;
+            vertical-alignment: center;
+        }
+        DarkroomTextField {
+            horizontal-stretch: 1;
+            text <=> ExportConfig.naming-template;
+            placeholder: "{name}-Nokt";
+            label: L10n.zh ? "输出文件名模板" : "Output naming template";
+            focus-changed(f) => {
+                ExportConfig.naming-template-focused = f;
+                if !f { ExportConfig.options-commit(); }
+            }
+            edited(_) => { ExportConfig.options-preview(); }
+            accepted => { ExportConfig.options-commit(); }
+            escape-pressed => { root.restore-modal-focus(); }
+        }
+    }
+
+    Text {
+        text: (L10n.zh ? "预览：" : "Preview: ") + ExportConfig.preview-filename
+            + (L10n.zh ? "  ·  支持 {name} {index} {date} {format} {space}"
+                : "  ·  Tokens: {name} {index} {date} {format} {space}");
+        font-size: TypeScale.caption;
+        color: Palette.muted;
+        wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        spacing: Metrics.compact;
+        Text {
+            text: L10n.zh ? "重名处理" : "Duplicates";
+            font-size: TypeScale.caption;
+            color: Palette.muted;
+            vertical-alignment: center;
+        }
+        for name[i] in [
+            L10n.zh ? "自动编号" : "Auto-number",
+            L10n.zh ? "跳过已有" : "Skip",
+            L10n.zh ? "覆盖已有" : "Overwrite"
+        ] : GhostButton {
+            horizontal-stretch: 1;
+            dense: true;
+            label: name;
+            active: ExportConfig.conflict == i;
+            clicked => {
+                ExportConfig.conflict = i;
+                ExportConfig.options-commit();
+            }
+        }
+    }
+
+    Text {
+        text: (root.scope != 0
+            ? (L10n.zh ? "请选择输出目录。" : "Choose an output folder. ")
+            : (L10n.zh ? "可自选路径和文件名。" : "Choose a file name and location. "))
+            + (L10n.zh ? "当前工作空间的原片和已导入副本受保护。" : "Workspace originals and imported copies are protected.");
+        font-size: TypeScale.caption;
+        color: Palette.muted;
+        wrap: word-wrap;
+    }
+}
+
+export component ExportFormBody inherits VerticalLayout {
+    in property <int> scope;
+    in property <bool> ai-proposal-active;
+    private property <bool> saving-preset: false;
+    callback restore-modal-focus();
+
+    alignment: start;
+    spacing: Metrics.gap;
+    padding-right: 6px;
+
+    // 1. Built-in & User Export Presets
+    OptionCard {
+        title: L10n.zh ? "常用导出预设" : "EXPORT PRESETS";
+
+        VerticalLayout {
+            spacing: Metrics.compact;
+            for item in ExportConfig.presets : HorizontalLayout {
+                spacing: Metrics.compact;
+                GhostButton {
+                    horizontal-stretch: 1;
+                    dense: true;
+                    label: item.name;
+                    active: item.active;
+                    clicked => { ExportConfig.apply-preset(item.id); }
+                }
+                if !item.builtin : GhostButton {
+                    dense: true;
+                    label: "×";
+                    tooltip: L10n.zh ? "删除预设" : "Delete preset";
+                    clicked => { ExportConfig.delete-preset(item.id); }
+                }
+            }
+            if !root.saving-preset : HorizontalLayout {
+                alignment: end;
+                GhostButton {
+                    dense: true;
+                    label: L10n.zh ? "+ 存为预设" : "+ Save preset";
+                    clicked => {
+                        ExportConfig.new-preset-name = "";
+                        root.saving-preset = true;
+                    }
+                }
+            }
+            if root.saving-preset : HorizontalLayout {
+                spacing: Metrics.compact;
+                DarkroomTextField {
+                    horizontal-stretch: 1;
+                    text <=> ExportConfig.new-preset-name;
+                    placeholder: L10n.zh ? "输入预设名称…" : "Preset name…";
+                    label: L10n.zh ? "导出预设名称" : "Export preset name";
+                    accepted => {
+                        if ExportConfig.new-preset-name != "" {
+                            ExportConfig.save-preset(ExportConfig.new-preset-name);
+                            root.saving-preset = false;
+                            root.restore-modal-focus();
+                        }
+                    }
+                    escape-pressed => {
+                        root.saving-preset = false;
+                        root.restore-modal-focus();
+                    }
+                }
+                GhostButton {
+                    primary: true;
+                    dense: true;
+                    label: L10n.zh ? "保存" : "Save";
+                    enabled: ExportConfig.new-preset-name != "";
+                    clicked => {
+                        ExportConfig.save-preset(ExportConfig.new-preset-name);
+                        root.saving-preset = false;
+                        root.restore-modal-focus();
+                    }
+                }
+                GhostButton {
+                    dense: true;
+                    label: L10n.zh ? "取消" : "Cancel";
+                    clicked => {
+                        root.saving-preset = false;
+                        root.restore-modal-focus();
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Format, Color Space, Bit Depth & Quality
+    OptionCard {
+        title: L10n.zh ? "格式与色彩空间" : "FORMAT & COLOR SPACE";
+
+        HorizontalLayout {
+            spacing: Metrics.compact;
+            for name[i] in [
+                "JPEG",
+                "PNG",
+                "TIFF",
+                L10n.zh ? "WebP 无损" : "WebP"
+            ] : GhostButton {
+                horizontal-stretch: 1;
+                dense: true;
+                label: name;
+                active: ExportConfig.format == i;
+                clicked => {
+                    ExportConfig.format = i;
+                    ExportConfig.options-commit();
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Metrics.compact;
+            for name[i] in ["HEIC", "AVIF", "JPEG XL"] : GhostButton {
+                horizontal-stretch: 1;
+                dense: true;
+                label: name;
+                active: ExportConfig.format == i + 4;
+                clicked => {
+                    ExportConfig.format = i + 4;
+                    ExportConfig.options-commit();
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Metrics.compact;
+            for item[i] in [
+                { label: "sRGB", enabled: true },
+                { label: "Display P3", enabled: true },
+                { label: "Linear sRGB", enabled: ExportConfig.format == 2 }
+            ] : GhostButton {
+                horizontal-stretch: 1;
+                dense: true;
+                label: item.label;
+                enabled: item.enabled;
+                active: ExportConfig.color-space == i;
+                clicked => {
+                    ExportConfig.color-space = i;
+                    ExportConfig.options-commit();
+                }
+            }
+        }
+
+        if ExportConfig.format == 1 : HorizontalLayout {
+            spacing: Metrics.compact;
+            Text {
+                text: L10n.zh ? "位深" : "Bit depth";
+                font-size: TypeScale.caption;
+                color: Palette.muted;
+                vertical-alignment: center;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            for name[i] in ["8-bit", "16-bit"] : GhostButton {
+                dense: true;
+                label: name;
+                active: ExportConfig.bit-depth == i;
+                clicked => {
+                    ExportConfig.bit-depth = i;
+                    ExportConfig.options-commit();
+                }
+            }
+        }
+
+        if ExportConfig.format == 0 : DarkroomSlider {
+            title: L10n.zh ? "JPEG 质量" : "JPEG Quality";
+            minimum: 50;
+            maximum: 100;
+            neutral: 92;
+            value <=> ExportConfig.jpeg-quality;
+            value-text: round(ExportConfig.jpeg-quality) + "";
+            edited(v) => {
+                ExportConfig.jpeg-quality = round(v);
+                ExportConfig.options-preview();
+            }
+            committed => { ExportConfig.options-commit(); }
+            reset-requested => {
+                ExportConfig.jpeg-quality = 92;
+                ExportConfig.options-commit();
+            }
+        }
+
+        Text {
+            text: ExportConfig.color-space == 2
+                ? (L10n.zh ? "线性 TIFF 嵌入 Linear sRGB ICC，跳过显影风格并截断至 0–1。"
+                    : "Linear TIFF embeds Linear sRGB ICC, skips look, and clips to 0–1.")
+                : (L10n.zh ? "全格式自动嵌入对应 ICC 配置文件（sRGB / Display P3）。"
+                    : "Automatically embeds the matching ICC profile (sRGB / Display P3).");
+            font-size: TypeScale.caption;
+            color: Palette.muted;
+            wrap: word-wrap;
+        }
+    }
+
+    // 3. Resize & Output Sharpening
+    OptionCard {
+        title: L10n.zh ? "尺寸与输出锐化" : "RESIZE & OUTPUT SHARPENING";
+
+        HorizontalLayout {
+            spacing: Metrics.compact;
+            for name[i] in [
+                L10n.zh ? "原尺寸" : "Original",
+                L10n.zh ? "限制长边" : "Long edge",
+                L10n.zh ? "限制短边" : "Short edge",
+                L10n.zh ? "百分比" : "Percent"
+            ] : GhostButton {
+                horizontal-stretch: 1;
+                dense: true;
+                label: name;
+                active: ExportConfig.resize-mode == i;
+                clicked => {
+                    ExportConfig.resize-mode = i;
+                    ExportConfig.options-commit();
+                }
+            }
+        }
+
+        if ExportConfig.resize-mode == 1 || ExportConfig.resize-mode == 2 : HorizontalLayout {
+            spacing: Metrics.compact;
+            DarkroomTextField {
+                width: 84px;
+                text <=> ExportConfig.resize-pixels;
+                label: L10n.zh ? "目标像素" : "Target pixels";
+                focus-changed(f) => {
+                    ExportConfig.resize-pixels-focused = f;
+                    if !f { ExportConfig.options-commit(); }
+                }
+                edited(_) => { ExportConfig.options-preview(); }
+                accepted => { ExportConfig.options-commit(); }
+                escape-pressed => { root.restore-modal-focus(); }
+            }
+            Text {
+                text: "px";
+                font-size: TypeScale.caption;
+                color: Palette.muted;
+                vertical-alignment: center;
+            }
+            for px in ["1600", "2048", "3840"] : GhostButton {
+                dense: true;
+                label: px;
+                active: ExportConfig.resize-pixels == px;
+                clicked => {
+                    ExportConfig.resize-pixels = px;
+                    ExportConfig.options-commit();
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            TogglePill {
+                label: L10n.zh ? "不放大" : "No upscale";
+                checked: ExportConfig.dont-enlarge;
+                toggled => {
+                    ExportConfig.dont-enlarge = !ExportConfig.dont-enlarge;
+                    ExportConfig.options-commit();
+                }
+            }
+        }
+
+        if ExportConfig.resize-mode == 3 : DarkroomSlider {
+            title: L10n.zh ? "缩放比例" : "Scale";
+            minimum: 10;
+            maximum: 100;
+            neutral: 50;
+            value <=> ExportConfig.resize-percent;
+            value-text: round(ExportConfig.resize-percent) + "%";
+            edited(v) => {
+                ExportConfig.resize-percent = round(v);
+                ExportConfig.options-preview();
+            }
+            committed => { ExportConfig.options-commit(); }
+            reset-requested => {
+                ExportConfig.resize-percent = 50;
+                ExportConfig.options-commit();
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Metrics.compact;
+            Text {
+                text: L10n.zh ? "输出锐化" : "Sharpen";
+                font-size: TypeScale.caption;
+                color: Palette.muted;
+                vertical-alignment: center;
+            }
+            for name[i] in [
+                L10n.zh ? "关闭" : "Off",
+                L10n.zh ? "轻度" : "Low",
+                L10n.zh ? "标准" : "Std",
+                L10n.zh ? "较强" : "High"
+            ] : GhostButton {
+                horizontal-stretch: 1;
+                dense: true;
+                label: name;
+                active: ExportConfig.sharpening == i;
+                clicked => {
+                    ExportConfig.sharpening = i;
+                    ExportConfig.options-commit();
+                }
+            }
+        }
+    }
+
+    MetadataOptions {
+        scope: root.scope;
+        restore-modal-focus => { root.restore-modal-focus(); }
+    }
+
+    if root.ai-proposal-active : Rectangle {
+        border-radius: Metrics.radius;
+        background: Palette.warning-bg;
+        VerticalLayout {
+            padding: Metrics.related;
+            Text {
+                text: L10n.zh
+                    ? "当前存在未应用的 AI 预览：导出始终使用已提交参数。如需导出 AI 效果请先在 AI 面板点击“应用”。"
+                    : "Unapplied AI preview active: export always uses committed edits. Apply the AI proposal first to include it.";
+                wrap: word-wrap;
+                font-size: TypeScale.caption;
+                color: Palette.warning;
+            }
+        }
+    }
+}

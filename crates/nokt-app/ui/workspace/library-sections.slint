@@ -1,0 +1,163 @@
+import { Palette, TypeScale, Metrics } from "../theme.slint";
+import { L10n } from "../l10n.slint";
+import { SectionTitle } from "../controls.slint";
+import { LibraryOption, Culling } from "culling.slint";
+import { Workspaces, WelcomeButton } from "recent.slint";
+import { HoverHint } from "../tooltip.slint";
+import { GridSection } from "../models.slint";
+
+export component GroupingSwitch inherits Rectangle {
+    in property <bool> busy;
+    width: L10n.zh ? 108px : 122px;
+    height: Metrics.tab;
+    border-radius: Metrics.radius + Metrics.compact / 2;
+    background: Palette.bar;
+    HorizontalLayout {
+        padding: Metrics.compact / 2;
+        spacing: Metrics.compact / 2;
+        for name[i] in [
+            Workspaces.card-total > 0 ? (L10n.zh ? "按批次" : "Batch") : (L10n.zh ? "默认" : "Default"),
+            L10n.zh ? "按调色" : "Grade"
+        ] : LibraryOption {
+            segment: true;
+            label: name;
+            enabled: !root.busy;
+            selected: Culling.by-grade == (i == 1);
+            accessible-label: (L10n.zh ? "图库分组 " : "Group photos by ") + name;
+            tooltip: i == 1 ? (L10n.zh ? "按调色状态分组" : "Group by grading status")
+                : Workspaces.card-total > 0 ? (L10n.zh ? "按新增批次分组" : "Group by batch")
+                : (L10n.zh ? "恢复默认排列" : "Default layout");
+            clicked => { if !self.selected { Culling.group-photos(i == 1); } }
+        }
+    }
+}
+
+export component ImportAction inherits WelcomeButton {
+    in property <bool> busy;
+    in property <bool> compact;
+    private property <string> count: Workspaces.import-done + "/" + Workspaces.import-total;
+    private property <int> remaining: Workspaces.import-total - Workspaces.import-done;
+    private property <string> action: Workspaces.importing
+        ? (L10n.zh ? "取消导入" : "Cancel import")
+        : (L10n.zh ? "复制 " + root.remaining + " 个原片到所选文件夹，拔卡后可全尺寸导出"
+            : "Copy " + root.remaining + (root.remaining == 1 ? " original" : " originals") + " for full-size export offline");
+    label: Workspaces.import-complete ? (L10n.zh ? "已导入" : "Imported")
+        : Workspaces.importing ? (root.compact ? "" : L10n.zh ? "正在导入 " : "Importing ") + root.count + "  ×"
+        : Workspaces.offline ? (L10n.zh ? "已导入 " : "Imported ") + root.count
+        : (Workspaces.import-done > 0 ? (L10n.zh ? "继续导入" : "Resume") : (L10n.zh ? "导入" : "Import")) + " · " + Workspaces.import-size;
+    enabled: !Workspaces.offline && !root.busy && !Workspaces.loading && !Workspaces.choosing-import && !Workspaces.import-complete;
+    accessible-enabled: self.enabled;
+    accessible-label: self.enabled ? self.label + "  " + self.action : self.label;
+    width: body.preferred-width;
+    height: Metrics.button;
+    border-radius: Metrics.radius;
+    background: !root.enabled ? transparent : root.pressed ? Palette.pressed : root.hovered ? Palette.hover : Palette.selected;
+    clicked => {
+        if root.enabled {
+            if Workspaces.importing { Workspaces.cancel-import(); }
+            else { Workspaces.import-originals(); }
+        }
+    }
+    body := HorizontalLayout {
+        padding-left: Metrics.gap;
+        padding-right: Metrics.gap;
+        spacing: Metrics.compact;
+        cross-axis-alignment: center;
+        if Workspaces.import-complete : Image {
+            width: TypeScale.caption;
+            height: self.width;
+            source: @image-url("../icons/Check.svg");
+            colorize: Palette.success;
+        }
+        Text {
+            text: root.label;
+            color: Workspaces.import-complete ? Palette.success : !root.enabled ? Palette.muted : Palette.accent-text;
+            font-size: TypeScale.caption;
+            font-weight: 500;
+        }
+    }
+    HoverHint {
+        active: root.hovered && (root.enabled || Workspaces.import-complete);
+        label: Workspaces.import-complete ? (L10n.zh ? "可拔卡全尺寸导出" : "Full-size export available offline") : root.action;
+        anchor-x: root.absolute-position.x;
+        anchor-y: root.absolute-position.y;
+        anchor-w: root.width;
+        anchor-h: root.height;
+    }
+}
+
+component FoldHeading inherits Rectangle {
+    in property <GridSection> section;
+    in property <bool> busy;
+    callback toggle();
+    private property <string> label: [
+        L10n.zh ? "最近一批" : "Latest batch",
+        L10n.zh ? "此前照片" : "Earlier photos",
+        Culling.ungraded-label,
+        Culling.graded-label
+    ][root.section.kind];
+    private property <string> caption: root.section.count +
+        (!L10n.zh && root.section.count == 1 ? " photo" : L10n.photos-unit);
+    accessible-role: button;
+    accessible-enabled: !root.busy;
+    accessible-label: (root.section.folded ? (L10n.zh ? "展开 " : "Expand ") : (L10n.zh ? "折叠 " : "Collapse "))
+        + root.label + " " + root.caption;
+    accessible-action-default => { if !root.busy { root.toggle(); } }
+    border-radius: Metrics.radius;
+    background: !root.busy && hit.has-hover ? Palette.hover : transparent;
+    HorizontalLayout {
+        padding-left: Metrics.related;
+        padding-right: Metrics.related;
+        spacing: Metrics.gap;
+        cross-axis-alignment: center;
+        Image {
+            width: Metrics.section;
+            height: self.width;
+            source: root.section.folded ? @image-url("../icons/ChevronRight.svg") : @image-url("../icons/BatchChevron.svg");
+            colorize: root.busy ? Palette.disabled : Palette.body;
+        }
+        SectionTitle {
+            text: root.label;
+            font-size: TypeScale.control;
+            color: root.busy ? Palette.disabled : Palette.ink;
+        }
+        Text {
+            text: root.caption;
+            font-size: TypeScale.caption;
+            color: Palette.muted;
+        }
+        Rectangle {
+            height: 1px;
+            horizontal-stretch: 1;
+            background: Palette.divider;
+        }
+        if root.section.kind == 0 && !Workspaces.offline && !Workspaces.import-complete && Workspaces.new-total > 0 : Text {
+            text: Workspaces.new-ready + "/" + Workspaces.new-total
+                + (L10n.zh ? " 张可离线编辑" : " ready offline");
+            font-size: TypeScale.caption;
+            color: Workspaces.new-ready == Workspaces.new-total ? Palette.success : Palette.muted;
+        }
+    }
+    hit := TouchArea {
+        enabled: !root.busy;
+        mouse-cursor: pointer;
+        clicked => { if !root.busy { root.toggle(); } }
+    }
+}
+
+export component LibrarySectionHeader inherits HorizontalLayout {
+    in property <GridSection> section;
+    in property <bool> busy;
+    callback toggle();
+    cross-axis-alignment: center;
+    FoldHeading {
+        height: root.height;
+        horizontal-stretch: 1;
+        section: root.section;
+        busy: root.busy;
+        toggle => { root.toggle(); }
+    }
+    if root.section.kind == 0 && Workspaces.show-import && Workspaces.import-latest : ImportAction {
+        busy: root.busy;
+    }
+}

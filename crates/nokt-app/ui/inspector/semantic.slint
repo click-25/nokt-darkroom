@@ -1,0 +1,60 @@
+import { GhostButton, UiLabel } from "../controls.slint";
+import { LocalModels } from "../ai-models.slint";
+import { L10n } from "../l10n.slint";
+import { Metrics, Palette, TypeScale } from "../theme.slint";
+
+export global SemanticControls {
+    in property <bool> ready;
+    in property <bool> busy;
+    in property <string> error-text;
+    callback select-region(int);
+    callback cancel();
+}
+
+export component SemanticTools inherits VerticalLayout {
+    spacing: Metrics.compact;
+    if !SemanticControls.busy : HorizontalLayout {
+        spacing: Metrics.compact;
+        UiLabel {
+            text: "AI";
+            color: Palette.muted;
+            font-size: TypeScale.caption;
+        }
+        for region[i] in [L10n.zh ? "主体" : "Subject", L10n.zh ? "天空" : "Sky", L10n.zh ? "背景" : "Background"] : GhostButton {
+            label: region;
+            dense: true;
+            soft: true;
+            horizontal-stretch: 1;
+            enabled: SemanticControls.ready;
+            tooltip: L10n.zh ? "本机识别并添加蒙版 · " + region : "Select locally and add mask · " + region;
+            clicked => { SemanticControls.select-region(i); }
+        }
+    }
+    if SemanticControls.busy : HorizontalLayout {
+        spacing: Metrics.related;
+        UiLabel {
+            text: L10n.zh ? "正在本机识别…" : "Selecting on device…";
+            color: Palette.muted;
+            font-size: TypeScale.caption;
+            horizontal-stretch: 1;
+        }
+        GhostButton {
+            label: L10n.zh ? "取消" : "Cancel";
+            clicked => { SemanticControls.cancel(); }
+        }
+    }
+    if SemanticControls.error-text != "" : VerticalLayout {
+        spacing: Metrics.compact;
+        UiLabel {
+            text: SemanticControls.error-text;
+            color: Palette.warning;
+            font-size: TypeScale.caption;
+            wrap: word-wrap;
+        }
+        GhostButton {
+            dense: true;
+            label: L10n.zh ? "管理模型与运行库…" : "Manage Models & Runtime…";
+            clicked => { LocalModels.open-settings(); }
+        }
+    }
+}

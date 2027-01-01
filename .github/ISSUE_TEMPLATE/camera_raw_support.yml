@@ -1,0 +1,43 @@
+name: Camera / RAW / Lens Compatibility
+description: Report an unsupported camera body, RAW compression mode, or missing lens correction profile.
+title: "[Camera/RAW]: "
+labels: ["compatibility"]
+body:
+  - type: input
+    id: camera
+    attributes:
+      label: Camera Make & Model
+      placeholder: "e.g., Nikon Z6 III, Sony A7C II, Fujifilm X-T5"
+    validations:
+      required: true
+  - type: input
+    id: format
+    attributes:
+      label: File Extension & Compression Mode
+      placeholder: "e.g., .NEF (High Efficiency HE*), .CR3 (C-RAW), .ARW (Lossless Compressed)"
+    validations:
+      required: true
+  - type: input
+    id: lens
+    attributes:
+      label: Lens Model (if lens correction issue)
+      placeholder: "e.g., NIKKOR Z 35mm f/1.8 S"
+  - type: dropdown
+    id: decoder_behavior
+    attributes:
+      label: Observed Behavior
+      options:
+        - Fails to decode with built-in rawler (no LibRaw installed)
+        - Fails to decode even with local LibRaw (dcraw_emu) installed
+        - Decodes with wrong colors / white balance / highlight clipping
+        - Embedded preview fails or wrong orientation
+        - Lens profile not matched in Lensfun database
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Error Message & Notes
+      description: Paste the exact error message from Nokt. Please do NOT attach private photos containing personal data or GPS coordinates.
+    validations:
+      required: true

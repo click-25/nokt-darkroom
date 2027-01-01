@@ -1,0 +1,193 @@
+import { MaskItem, Parameter } from "../models.slint";
+
+export global ToneControls {
+    in-out property <bool> histogram-dragging;
+    in property <bool> raw-photo;
+    in property <bool> camera-matched;
+    in property <int> raw-profile;
+    callback raw-profile-selected(int);
+
+    // Tab 0: White Balance + Light + Vignette
+    in-out property <float> temperature: 5500.0;
+    in property <float> reference-temperature: 5500.0;
+    in-out property <float> tint: 0.0;
+    in-out property <float> exposure: 0.0;
+    in-out property <float> contrast: 0.0;
+    in-out property <float> highlights: 0.0;
+    in-out property <float> shadows: 0.0;
+    in-out property <float> whites: 0.0;
+    in-out property <float> blacks: 0.0;
+    in-out property <float> vignette: 0.0;
+
+    in property <string> temperature-text: "5500 K";
+    in property <string> tint-text: "+0";
+    in property <string> exposure-text: "+0.00 EV";
+    in property <string> contrast-text: "+0";
+    in property <string> highlights-text: "+0";
+    in property <string> shadows-text: "+0";
+    in property <string> whites-text: "+0";
+    in property <string> blacks-text: "+0";
+    in property <string> vignette-text: "+0";
+}
+
+export global DetailControls {
+    in property <bool> reconstruction;
+    in-out property <float> detail-luma-noise: 0;
+    in-out property <float> detail-color-noise: 0;
+    in-out property <float> detail-amount: 0;
+    in-out property <float> detail-radius: 1;
+    in-out property <float> detail-detail: 25;
+    in-out property <float> detail-masking: 0;
+    in-out property <float> detail-clarity: 0;
+    in-out property <float> detail-texture: 0;
+    in-out property <float> detail-dehaze: 0;
+    in-out property <float> optics-red: 0;
+    in-out property <float> optics-blue: 0;
+    in-out property <float> optics-falloff: 0;
+    in-out property <float> lut-intensity: 100;
+    in property <string> lut-name: "";
+    in property <string> lut-intensity-text: "100%";
+    callback choose-lut();
+    callback clear-lut();
+}
+
+export global CurveControls {
+    in-out property <image> curve-image;
+    // Tab 1: Tone Curve (5-zone Fritsch-Carlson LUT)
+    in-out property <float> curve-blacks: 0.0;
+    in-out property <float> curve-shadows: 0.0;
+    in-out property <float> curve-midtones: 0.0;
+    in-out property <float> curve-highlights: 0.0;
+    in-out property <float> curve-whites: 0.0;
+
+    in property <string> curve-blacks-text: "+0";
+    in property <string> curve-shadows-text: "+0";
+    in property <string> curve-midtones-text: "+0";
+    in property <string> curve-highlights-text: "+0";
+    in property <string> curve-whites-text: "+0";
+
+    callback curve-preset-selected(int);
+    callback curve-reset();
+}
+
+export global ColorControls {
+    // Tab 2: Color, 8-Band HSL & Split Toning
+    in-out property <float> vibrance: 0.0;
+    in-out property <float> saturation: 0.0;
+    in-out property <bool> monochrome: false;
+    in property <string> vibrance-text: "+0";
+    in property <string> saturation-text: "+0";
+
+    in-out property <int> active-hsl-channel: 0; // 0..7 = R O Y G A B P M
+    in-out property <float> hsl-hue: 0.0;
+    in-out property <float> hsl-sat: 0.0;
+    in-out property <float> hsl-lum: 0.0;
+    in property <string> hsl-channel-label: "";
+    in property <string> hsl-hue-text: "+0";
+    in property <string> hsl-sat-text: "+0";
+    in property <string> hsl-lum-text: "+0";
+
+    in property <float> neutral-shd-hue;
+    in property <float> neutral-mid-hue;
+    in property <float> neutral-hgh-hue;
+    in-out property <float> split-shd-hue: 210.0;
+    in-out property <float> split-shd-sat: 0.0;
+    in-out property <float> split-mid-hue: 180.0;
+    in-out property <float> split-mid-sat: 0.0;
+    in-out property <float> split-hgh-hue: 42.0;
+    in-out property <float> split-hgh-sat: 0.0;
+    in-out property <float> split-shd-lum: 0.0;
+    in-out property <float> split-mid-lum: 0.0;
+    in-out property <float> split-hgh-lum: 0.0;
+    in-out property <float> split-balance: 0.0;
+    in property <string> split-shd-hue-text: "210°";
+    in property <string> split-shd-sat-text: "0";
+    in property <string> split-mid-hue-text: "180°";
+    in property <string> split-mid-sat-text: "0";
+    in property <string> split-hgh-hue-text: "42°";
+    in property <string> split-hgh-sat-text: "0";
+    in property <string> split-shd-lum-text: "+0";
+    in property <string> split-mid-lum-text: "+0";
+    in property <string> split-hgh-lum-text: "+0";
+    in property <string> split-balance-text: "+0";
+
+    callback toggle-monochrome();
+    callback hsl-channel-selected(int);
+    callback hsl-reset-channel();
+    callback hsl-reset-all();
+    callback split-toning-reset();
+    callback wheel-preview(int, float, float);
+    callback wheel-reset(int);
+}
+
+export global MaskControls {
+    // Tab 3: Parametric Local Masks
+    in property <[MaskItem]> mask-items;
+    in property <int> mask-limit;
+    in property <int> mask-count: 0;
+    in property <int> active-mask-index: -1;
+    in property <int> active-mask-kind: 0; // 0 = Linear, 1 = Radial, 2 = Luminance
+    in property <bool> show-mask-overlay: false;
+
+    in-out property <float> mask-opacity: 100.0;
+    in-out property <float> mask-sx: 0.5;
+    in-out property <float> mask-sy: 0.15;
+    in-out property <float> mask-ex: 0.5;
+    in-out property <float> mask-ey: 0.65;
+    in-out property <float> mask-cx: 0.5;
+    in-out property <float> mask-cy: 0.5;
+    in-out property <float> mask-rx: 30.0;
+    in-out property <float> mask-ry: 28.0;
+    in-out property <float> mask-rotation: 0.0;
+    in-out property <float> mask-feather: 55.0;
+    in-out property <float> mask-luma-min: 55.0;
+    in-out property <float> mask-luma-max: 100.0;
+
+    in-out property <float> mask-exposure: 0.0;
+    in-out property <float> mask-contrast: 0.0;
+    in-out property <float> mask-highlights: 0.0;
+    in-out property <float> mask-shadows: 0.0;
+    in-out property <float> mask-temp: 0.0;
+    in-out property <float> mask-tint: 0.0;
+    in-out property <float> mask-saturation: 0.0;
+
+    in property <string> mask-opacity-text: "100%";
+    in property <string> mask-rx-text: "30%";
+    in property <string> mask-ry-text: "28%";
+    in property <string> mask-rotation-text: "+0°";
+    in property <string> mask-feather-text: "55%";
+    in property <string> mask-luma-min-text: "55";
+    in property <string> mask-luma-max-text: "100";
+    in property <string> mask-exposure-text: "+0.00 EV";
+
+    in property <int> active-operation;
+    in property <string> active-name;
+    in property <bool> can-duplicate;
+    in-out property <bool> erasing;
+    callback mask-rename(string);
+    callback mask-duplicate();
+    callback mask-combine(int);
+    in-out property <float> mask-whites;
+    in-out property <float> mask-blacks;
+    in-out property <float> mask-clarity;
+    in-out property <float> mask-texture;
+    in-out property <float> mask-dehaze;
+    in-out property <float> mask-hue-shift;
+
+    callback mask-add(int);
+    callback mask-select(int);
+    callback mask-remove(int);
+    callback mask-toggle-enabled(int);
+    callback mask-toggle-inverted(int);
+    callback mask-toggle-overlay();
+    callback mask-reset-adjustments();
+    callback mask-clear-strokes();
+    callback mask-linear-dragged(float, float, float, float);
+    callback mask-radial-changed(float, float, float, float, float, float);
+}
+
+export global EditActions {
+    callback param-changed(Parameter, float);
+    callback param-reset(Parameter);
+    callback edit-committed();
+}

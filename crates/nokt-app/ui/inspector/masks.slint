@@ -1,0 +1,235 @@
+import { FoldSection, InspectorView } from "sections.slint";
+import { Palette, TypeScale, Metrics } from "../theme.slint";
+import { DarkroomSlider } from "../slider.slint";
+import { L10n } from "../l10n.slint";
+import { Shortcuts } from "../shortcut-models.slint";
+import { Parameter } from "../models.slint";
+import { GhostButton } from "../controls.slint";
+import { MaskControls, EditActions } from "bindings.slint";
+
+import { MaskGeometry } from "mask-geometry.slint";
+import { MaskLayerActions } from "mask-layer-actions.slint";
+import { SemanticTools } from "semantic.slint";
+
+component LocalSlider inherits DarkroomSlider {
+    in property <Parameter> parameter;
+    in property <bool> degrees;
+    minimum: root.degrees ? -180 : -100;
+    maximum: root.degrees ? 180 : 100;
+    neutral: 0;
+    value-text: (self.value > 0 ? "+" : "") + round(self.value) + (root.degrees ? "°" : "");
+    edited(v) => { EditActions.param-changed(root.parameter, v); }
+    committed => { EditActions.edit-committed(); }
+    reset-requested => { EditActions.param-reset(root.parameter); }
+}
+
+export component MasksPanel inherits VerticalLayout {
+
+    spacing: Metrics.group;
+    padding-bottom: Metrics.group;
+
+    FoldSection {
+        title: L10n.sec-masks + "  " + MaskControls.mask-count + "/" + MaskControls.mask-limit;
+        separated: false;
+        closed <=> InspectorView.layers-closed;
+        action-label: MaskControls.show-mask-overlay ? L10n.btn-overlay-on : L10n.btn-overlay-off;
+        action-tooltip: L10n.zh ? "蒙版红罩叠加显示" : "Toggle Mask Overlay";
+        action-shortcut: Shortcuts.toggle-mask-overlay;
+        action-active: MaskControls.show-mask-overlay;
+        action-enabled: MaskControls.active-mask-index >= 0;
+        action-clicked => { MaskControls.mask-toggle-overlay(); }
+        // Add Mask Buttons
+        HorizontalLayout {
+            spacing: Metrics.related;
+            GhostButton {
+                horizontal-stretch: 1;
+                label: L10n.btn-add-linear;
+                enabled: MaskControls.mask-count < MaskControls.mask-limit;
+                clicked => { MaskControls.mask-add(0); }
+            }
+            GhostButton {
+                horizontal-stretch: 1;
+                label: L10n.btn-add-radial;
+                enabled: MaskControls.mask-count < MaskControls.mask-limit;
+                clicked => { MaskControls.mask-add(1); }
+            }
+            GhostButton {
+                horizontal-stretch: 1;
+                label: L10n.btn-add-luma;
+                enabled: MaskControls.mask-count < MaskControls.mask-limit;
+                clicked => { MaskControls.mask-add(2); }
+            }
+        }
+
+        HorizontalLayout {
+            for name[i] in [L10n.zh ? "＋ 画笔" : "+ Brush",L10n.zh ? "＋ 颜色范围" : "+ Color range"] : GhostButton {
+                label: name; enabled: MaskControls.mask-count < MaskControls.mask-limit;
+                clicked => { MaskControls.mask-add(i + 3); }
+            }
+        }
+        SemanticTools {}
+        if MaskControls.mask-count == 0 : Rectangle {
+            border-radius: Metrics.radius;
+            background: Palette.mat;
+
+            VerticalLayout {
+                padding: 14px;
+                Text {
+                    text: L10n.mask-empty-hint;
+                    font-size: TypeScale.caption;
+                    color: Palette.muted;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        // Mask Layer List
+        if MaskControls.mask-count > 0 : VerticalLayout {
+            spacing: Metrics.related;
+            for item[idx] in MaskControls.mask-items : Rectangle {
+                height: 30px;
+                border-radius: Metrics.radius;
+                background: MaskControls.active-mask-index == idx ? Palette.selected : Palette.mat;
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 6px;
+                    spacing: Metrics.related;
+
+                    GhostButton {
+                        horizontal-stretch: 1;
+                        dense: true;
+                        elide: true;
+                        label: item.label;
+                        tooltip: item.label;
+                        active: MaskControls.active-mask-index == idx;
+                        clicked => { MaskControls.mask-select(idx); }
+                    }
+
+                    HorizontalLayout {
+                        horizontal-stretch: 0;
+                        spacing: Metrics.compact;
+                        GhostButton {
+                            height: 20px;
+                            width: 46px;
+                            y: (parent.height - self.height) / 2;
+                            label: item.enabled ? L10n.btn-mask-on : L10n.btn-mask-off;
+                            active: item.enabled;
+                            clicked => { MaskControls.mask-toggle-enabled(idx); }
+                        }
+                        GhostButton {
+                            height: 20px;
+                            width: 56px;
+                            y: (parent.height - self.height) / 2;
+                            label: L10n.btn-mask-invert;
+                            active: item.inverted;
+                            clicked => { MaskControls.mask-toggle-inverted(idx); }
+                        }
+                        GhostButton {
+                            height: 20px;
+                            width: 28px;
+                            y: (parent.height - self.height) / 2;
+                            label: "×";
+                            accessible-label: (L10n.zh ? "移除 " : "Remove ") + item.label;
+                            clicked => { MaskControls.mask-remove(idx); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Selected Mask Geometry & Local 16-bit Adjustments
+    if MaskControls.active-mask-index >= 0 : VerticalLayout {
+        spacing: Metrics.row-gap;
+
+        MaskLayerActions {}
+        MaskGeometry {}
+
+        FoldSection {
+            title: L10n.sec-mask-local;
+            closed <=> InspectorView.local-closed;
+            action-label: L10n.act-reset-mask;
+            action-clicked => { MaskControls.mask-reset-adjustments(); }
+            DarkroomSlider {
+                title: L10n.lbl-exposure;
+                value-text: MaskControls.mask-exposure-text;
+                minimum: -4.0;
+                maximum: 4.0;
+                neutral: 0.0;
+                value <=> MaskControls.mask-exposure;
+                edited(v) => { EditActions.param-changed(Parameter.mask-exposure, v); }
+                committed => { EditActions.edit-committed(); }
+                reset-requested => { EditActions.param-reset(Parameter.mask-exposure); }
+            }
+
+            LocalSlider {
+                title: L10n.lbl-contrast;
+                parameter: Parameter.mask-contrast;
+                value <=> MaskControls.mask-contrast;
+            }
+
+            LocalSlider {
+                title: L10n.lbl-highlights;
+                parameter: Parameter.mask-highlights;
+                value <=> MaskControls.mask-highlights;
+            }
+
+            LocalSlider {
+                title: L10n.lbl-shadows;
+                parameter: Parameter.mask-shadows;
+                value <=> MaskControls.mask-shadows;
+            }
+
+            LocalSlider {
+                title: L10n.lbl-whites;
+                parameter: Parameter.mask-whites;
+                value <=> MaskControls.mask-whites;
+            }
+            LocalSlider {
+                title: L10n.lbl-blacks;
+                parameter: Parameter.mask-blacks;
+                value <=> MaskControls.mask-blacks;
+            }
+            LocalSlider {
+                title: L10n.lbl-temperature;
+                parameter: Parameter.mask-temp;
+                value <=> MaskControls.mask-temp;
+                track-style: 1;
+            }
+            LocalSlider {
+                title: L10n.lbl-tint;
+                parameter: Parameter.mask-tint;
+                value <=> MaskControls.mask-tint;
+                track-style: 2;
+            }
+            LocalSlider {
+                title: L10n.lbl-saturation;
+                parameter: Parameter.mask-saturation;
+                value <=> MaskControls.mask-saturation;
+            }
+            LocalSlider {
+                title: L10n.lbl-hsl-hue;
+                parameter: Parameter.mask-hue-shift;
+                value <=> MaskControls.mask-hue-shift;
+                track-style: 3;
+                degrees: true;
+            }
+            LocalSlider {
+                title: L10n.zh ? "清晰度" : "Clarity";
+                parameter: Parameter.mask-clarity;
+                value <=> MaskControls.mask-clarity;
+            }
+            LocalSlider {
+                title: L10n.zh ? "纹理" : "Texture";
+                parameter: Parameter.mask-texture;
+                value <=> MaskControls.mask-texture;
+            }
+            LocalSlider {
+                title: L10n.zh ? "去雾" : "Dehaze";
+                parameter: Parameter.mask-dehaze;
+                value <=> MaskControls.mask-dehaze;
+            }
+        }
+
+    }
+}

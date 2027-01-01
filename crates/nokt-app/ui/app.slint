@@ -1,0 +1,633 @@
+import { DisplayControls } from "display-settings.slint";
+import { Palette, Metrics } from "theme.slint";
+export { Theme } from "theme.slint";
+import { L10n } from "l10n.slint";
+import { Correction, GridSection, PhotoItem, MaskItem, Parameter } from "models.slint";
+import { WindowShortcuts } from "shortcuts.slint";
+import { ExportOverlay } from "export.slint";
+import { GhostButton } from "controls.slint";
+import { CullingDialog } from "workspace/culling-dialog.slint";
+import { Culling } from "workspace/culling.slint";
+export { Culling }
+import { ToneControls, DetailControls, CurveControls, ColorControls, MaskControls, EditActions } from "inspector/bindings.slint";
+import { Retouch, RepairPin } from "inspector/retouch.slint";
+export { SemanticControls } from "inspector/semantic.slint";
+import { WindowButtons, WindowDragArea } from "window-buttons.slint";
+import { SquircleSurface } from "squircle.slint";
+import { WelcomeView } from "workspace/welcome.slint";
+import { Workspaces, WorkspaceRow } from "workspace/recent.slint";
+export { Workspaces, WorkspaceRow }
+import { DevelopStage } from "workspace/develop-stage.slint";
+import { ConsoleRail } from "workspace/console-rail.slint";
+import { PhotoGrid } from "workspace/grid.slint";
+import { CropBox, CropTools } from "workspace/crop-tools.slint";
+import { SettingsOverlay } from "settings.slint";
+import { AiSession, AiSettings, LocalGrade, LocalModels, LocalModelFileRow, AiMessageRow, AiDiffRow, AiHintRow, AiProfileRow, AiPresetRow, AiModelRow, AiTestStatusRow } from "ai-models.slint";
+import { Shortcuts, ShortcutRow } from "shortcut-models.slint";
+import { ExportConfig, ExportPresetRow } from "export-models.slint";
+import { SyncConfig, SyncOverlay } from "sync-dialog.slint";
+import { PresetsConfig, PresetRow } from "presets-panel.slint";
+import { HoverTooltip, TooltipHost } from "tooltip.slint";
+
+import { Studio, Knot, SnapshotRow } from "studio.slint";
+export { DisplayControls, Studio, GridSection, Knot, SnapshotRow, L10n, MaskItem, PhotoItem, Correction, Parameter, ToneControls, DetailControls, CurveControls, ColorControls, MaskControls, EditActions, AiSession, AiSettings, LocalGrade, LocalModels, LocalModelFileRow, AiMessageRow, AiDiffRow, AiHintRow, AiProfileRow, AiPresetRow, AiModelRow, AiTestStatusRow, Shortcuts, ShortcutRow, ExportConfig, ExportPresetRow, SyncConfig, PresetsConfig, PresetRow }
+
+export { Retouch, RepairPin, CropBox, CropTools }
+
+export component DarkroomWindow inherits Window {
+    in property <bool> integrated-titlebar;
+    no-frame: root.integrated-titlebar;
+    resize-border-width: root.integrated-titlebar && !root.maximized ? 5px : 0px;
+    title: root.photo-title == "" ? L10n.window-title : root.photo-title + " — Nokt";
+    icon: @image-url("../assets/Nokt.png");
+    default-font-family: L10n.zh ? "Noto Sans SC" : "Segoe UI";
+    forward-focus: shortcuts;
+    preferred-width: 1320px;
+    preferred-height: 860px;
+    min-width: 960px;
+    min-height: 640px;
+    background: root.integrated-titlebar ? transparent : Palette.console;
+
+    // Zero-copy wgpu::Textures imported via slint::Image::try_from
+    in-out property <image> preview-image;
+    in-out property <image> histogram-image;
+
+    in property <float> crop-left;
+    in property <float> crop-top;
+    in property <float> crop-right;
+    in property <float> crop-bottom;
+    in-out property <bool> cropping;
+    in-out property <bool> full-pending;
+    in-out property <bool> actual;
+    in-out property <bool> busy;
+    in property <int> targets;
+    private property <bool> picking;
+    private property <float> zoom: 1;
+    private property <length> pan-x;
+    private property <length> pan-y;
+    callback load-original();
+    in property <string> export-status;
+    in property <string> monitor-name;
+    in-out property <bool> source-view;
+    in-out property <bool> export-menu;
+    callback toggle-target(int);
+    callback clear-targets();
+    callback sync-targets();
+    callback cancel-task();
+
+    public function fit() {
+        root.zoom = 1;
+        root.actual = false;
+        root.full-pending = false;
+        root.pan-x = 0px;
+        root.pan-y = 0px;
+    }
+    function cancel-crop() {
+        root.cropping = false;
+        CropTools.clear-history();
+        root.clear-text-input-focus();
+        CropTools.preview-geometry();
+    }
+    function begin-crop() {
+        root.fit();
+        CropTools.init-frame(root.crop-left, root.crop-top, root.crop-right, root.crop-bottom);
+        root.cropping = true;
+        CropTools.begin-geometry();
+        CropTools.initial-geometry = CropTools.draft;
+    }
+    function apply-crop() {
+        if abs(CropTools.ax - CropTools.bx) >= 0.01 && abs(CropTools.ay - CropTools.by) >= 0.01 {
+            root.cropping = false;
+            root.clear-text-input-focus();
+            CropTools.clear-history();
+            CropTools.crop-set(
+                min(CropTools.ax, CropTools.bx),
+                min(CropTools.ay, CropTools.by),
+                1 - max(CropTools.ax, CropTools.bx),
+                1 - max(CropTools.ay, CropTools.by),
+            );
+        }
+    }
+    function toggle-crop() {
+        if root.cropping {
+            if !CropTools.is-modified(root.crop-left, root.crop-top, root.crop-right, root.crop-bottom) {
+                root.cancel-crop();
+            }
+        } else if root.has-disk-photo && root.decode-stage == 0 && root.compare-mode == 0 {
+            root.hide-panel = false;
+            root.focused-view = false;
+            root.begin-crop();
+        }
+    }
+    function toggle-actual-zoom() {
+        if root.actual {
+            root.fit();
+        } else if root.zoom == 1 {
+            if root.has-disk-photo && root.decode-stage == 0 && !root.full-pending && !Workspaces.preview-only {
+                root.fit();
+                root.full-pending = true;
+                root.load-original();
+            }
+        } else {
+            root.fit();
+        }
+    }
+    function open-masks() {
+        if root.cropping { return; }
+        root.hide-panel = false;
+        root.focused-view = false;
+        root.active-tab = 3;
+        root.tab-changed(3);
+    }
+
+    // Navigation, Settings & Comparison UI state
+    in property <string> photo-title: "";
+    in property <string> resolution-text;
+    in property <float> image-aspect: 1;
+    in-out property <int> active-tab: 0; // 0..4 Adjust, 5 History, 6 Presets, 7 Info, 8 AI
+    in-out property <int> compare-mode: 0; // 0 = After, 1 = Split, 2 = Before
+    in property <bool> ai-compare: false;
+    in property <bool> ai-proposal-active: false;
+    in-out property <float> split-position: 0.5;
+    private property <bool> hide-panel;
+    private property <bool> hide-film;
+    private property <bool> focused-view;
+    in-out property <bool> settings-open: false;
+    in-out property <int> settings-page: 0;
+    public function restore-window-focus() {
+        shortcuts.focus();
+    }
+    in property <bool> tone-modified;
+    in property <bool> curves-modified;
+    in property <bool> color-modified;
+    in property <bool> masks-modified;
+    in property <bool> detail-modified;
+    in property <bool> can-undo: false;
+    in property <bool> can-redo: false;
+    in property <bool> is-neutral: true;
+    in property <bool> has-disk-photo: false;
+    changed has-disk-photo => {
+        if !root.settings-open { shortcuts.focus(); }
+    }
+    in-out property <bool> library-single: false;
+    in-out property <bool> show-clipping: false;
+    changed show-clipping => { CropTools.preview-geometry(); }
+
+    // Zero-Catalog Folder, Contact Sheet Grid & Visual Filmstrip State
+    in property <[PhotoItem]> photo-items;
+    out property <int> film-first;
+    out property <int> film-end;
+    callback film-range-changed();
+    function update-film-range(first: int, end: int) {
+        root.film-first = first;
+        root.film-end = end;
+    }
+    changed film-first => { root.film-range-changed(); }
+    changed film-end => { root.film-range-changed(); }
+    in property <[PhotoItem]> grid-items;
+    in-out property <length> grid-scroll;
+    private property <bool> rail-visible: root.view-mode == 1 || !root.focused-view;
+    private property <bool> empty-library: root.view-mode == 1 && root.has-disk-photo && root.visible-count == 0;
+    private property <length> rail-width: clamp(root.width * Metrics.rail-ratio,
+        Metrics.rail-min-width, Metrics.rail-max-width);
+    private property <length> photo-width: max(0px, root.width
+        - (root.rail-visible ? root.rail-width : 0px) - 2 * Metrics.photo-inset);
+    private property <length> photo-height: max(0px, root.height - 2 * Metrics.photo-inset);
+    private property <length> grid-content-width: max(1px, root.photo-width - 40px);
+    in-out property <int> density: 1;
+    private property <bool> at-home: !root.has-disk-photo || Workspaces.picker-open;
+    changed at-home => { HoverTooltip.hide(); shortcuts.focus(); }
+    public function restore-scroll(offset: length) {
+        root.grid-scroll = clamp(offset, -max(0px, root.sheet-height - root.grid-height), 0px);
+    }
+    out property <int> columns: max(1, floor(root.grid-content-width /
+        (density == 0 ? 134px : density == 1 ? 178px : 232px)));
+    private property <length> pitch: max(1px, root.grid-content-width / columns);
+    out property <length> row-step: pitch + Metrics.button;
+    out property <length> grid-height: max(0px, root.photo-height - Metrics.titlebar);
+    out property <length> day-header: Metrics.tool;
+    in property <length> day-height;
+    in property <length> day-active-y;
+    private property <length> sheet-height: (day-height > 0px ? day-height : ceil(visible-count / columns) * row-step) + 12px;
+    changed row-step => { root.grid-range-changed(); }
+    changed columns => { root.grid-range-changed(); }
+    changed grid-height => { root.grid-range-changed(); }
+    private property <int> top-row: max(0, floor(-grid-scroll / row-step));
+    // Keep one spare row above and below the visible area.
+    private property <int> grid-window-slots: (max(1, ceil(grid-height / row-step)) + 2) * columns;
+    out property <int> grid-first: min(max((top-row - 1) * columns, 0), max(0, visible-count - grid-window-slots));
+    out property <int> grid-end: min(visible-count, grid-first + grid-window-slots);
+    changed top-row => { if root.day-height > 0px { root.grid-range-changed(); } }
+    changed grid-first => { root.grid-range-changed(); }
+    changed grid-end => { root.grid-range-changed(); }
+
+    function reveal-active() {
+        if root.view-mode == 1 && root.visible-index >= 0 {
+            let top = root.day-height > 0px ? root.day-active-y : floor(max(0, root.visible-index) / root.columns) * root.row-step;
+            let target = clamp(-root.grid-scroll, top + root.row-step - root.grid-height, top);
+            root.grid-scroll = -clamp(target, 0px, max(0px, root.sheet-height - root.grid-height));
+        }
+    }
+    function clear-text-input-focus() {
+        let had = AiSession.text-input-focused
+            || PresetsConfig.text-input-focused
+            || Studio.text-input-focused
+            || CropTools.text-input-focused;
+        AiSession.text-input-focused = false;
+        PresetsConfig.text-input-focused = false;
+        Studio.text-input-focused = false;
+        CropTools.text-input-focused = false;
+        if had && !root.settings-open && !root.export-menu && !SyncConfig.open {
+            shortcuts.focus();
+        }
+    }
+    init => { Studio.can-sample = true; }
+    changed settings-open => { HoverTooltip.hide(); root.clear-text-input-focus(); }
+    changed export-menu => {
+        HoverTooltip.hide();
+        root.clear-text-input-focus();
+        if root.export-menu {
+            ExportConfig.dialog-opened();
+        } else {
+            ExportConfig.dialog-closed();
+        }
+    }
+    changed cropping => { HoverTooltip.hide(); root.clear-text-input-focus(); }
+    changed busy => { HoverTooltip.hide(); }
+    changed library-single => {
+        HoverTooltip.hide();
+        if !root.library-single && Culling.pin >= 0 { Culling.end-comparison(); }
+        if !root.library-single && root.view-mode == 1 { root.grid-range-changed(); }
+    }
+    changed focused-view => { HoverTooltip.hide(); root.clear-text-input-focus(); }
+    changed hide-panel => { HoverTooltip.hide(); root.clear-text-input-focus(); }
+    changed hide-film => { HoverTooltip.hide(); }
+    changed compare-mode => { Studio.can-sample = root.compare-mode == 0; Studio.dropper = false; }
+    changed active-tab => { HoverTooltip.hide(); Studio.dropper = false; root.clear-text-input-focus(); }
+    changed view-mode => {
+        HoverTooltip.hide();
+        root.clear-text-input-focus();
+        Studio.dropper = false;
+        if root.cropping { root.cancel-crop(); }
+        if root.view_mode == 0 && root.picking { root.picking = false; }
+        if root.view_mode != 1 { root.library-single = false; }
+        root.reveal-active();
+    }
+    changed active-photo-index => { root.clear-text-input-focus(); root.reveal-active(); }
+    changed visible-index => { root.reveal-active(); }
+    function resize-grid(size: int) {
+        let first = root.top-row * root.columns;
+        root.density = size;
+        root.grid-scroll = -min(floor(first / root.columns) * root.row-step,
+            max(0px, root.sheet-height - root.grid-height));
+    }
+    in-out property <int> metadata-generation;
+    in property <int> visible-count;
+    in property <int> visible-index;
+    in property <int> photo-count: 0;
+    in property <int> active-photo-index: -1;
+    in-out property <int> view-mode: 0; // 0 = Develop, 1 = Library Grid
+    in property <bool> gpu-starting: true;
+    in property <int> decode-stage: 0; // 0 = Ready 16-bit, 1 = Embedded preview + decoding, 2 = Decoding
+    in-out property <string> notice-text: "";
+    in property <bool> notice-is-error: false;
+
+    // Unified Callbacks (thin binding into L4 AppState)
+    callback tab-changed(int);
+    callback compare-mode-changed(int);
+    callback split-position-changed(float);
+    callback locale-changed(bool);
+    callback reset-all();
+    callback copy-grade-requested();
+    callback paste-grade-requested();
+    callback brush-radius-nudge(bool);
+    callback undo-requested();
+    callback redo-requested();
+    callback save-sidecar-requested();
+    callback open-file-requested();
+    callback open-folder-requested();
+    callback photo-selected(int);
+    callback photo-opened(int);
+    callback photo-loupe(int);
+    callback prev-photo-requested();
+    callback next-photo-requested();
+    callback view-mode-changed(int);
+    callback grid-range-changed();
+
+    shortcuts := WindowShortcuts {
+        welcome: root.at-home;
+        export-menu <=> root.export-menu;
+        sync-open <=> SyncConfig.open;
+        settings-open <=> root.settings-open;
+        text-input-focused: AiSession.text-input-focused || PresetsConfig.text-input-focused || Studio.text-input-focused || CropTools.text-input-focused;
+        close-settings => {
+            root.settings-open = false;
+            AiSettings.closed();
+            shortcuts.focus();
+        }
+        blur-text-input => { root.clear-text-input-focus(); shortcuts.focus(); }
+        cropping : root.cropping;
+        picking : root.picking;
+        active-tab : root.active-tab;
+        busy : root.busy;
+        is-neutral : root.is-neutral;
+        compare-mode <=> root.compare-mode;
+        ai-compare : root.ai-compare;
+        compare-mode-changed(arg0) => { root.compare-mode-changed(arg0); }
+        cancel-crop => { root.cancel-crop(); }
+        apply-crop => { root.apply-crop(); }
+        toggle-crop-requested => { root.toggle-crop(); }
+        library-single <=> root.library-single;
+        has-disk-photo: root.has-disk-photo && !root.empty-library;
+        photo-opened(value) => { root.photo-opened(value); }
+        active-photo-index : root.active-photo-index;
+        view-mode <=> root.view-mode;
+        notice-text <=> root.notice-text;
+        focused-view <=> root.focused-view;
+        hide-film <=> root.hide-film;
+        hide-panel <=> root.hide-panel;
+        open-folder-requested() => { root.open-folder-requested(); }
+        open-file-requested() => { root.open-file-requested(); }
+        save-sidecar-requested() => { root.save-sidecar-requested(); }
+        reset-all() => { root.reset-all(); }
+        copy-grade-requested() => { root.copy-grade-requested(); }
+        paste-grade-requested() => { root.paste-grade-requested(); }
+        toggle-actual-zoom-requested() => { root.toggle-actual-zoom(); }
+        open-masks-requested() => { root.open-masks(); }
+        toggle-mask-overlay-requested() => {
+            if MaskControls.active-mask-index >= 0 {
+                MaskControls.mask-toggle-overlay();
+            }
+        }
+        brush-radius-nudge(increase) => { root.brush-radius-nudge(increase); }
+        can-redo : root.can-redo;
+        redo-requested() => { root.redo-requested(); }
+        can-undo : root.can-undo;
+        undo-requested() => { root.undo-requested(); }
+        photo-count : root.photo-count;
+        prev-photo-requested() => { root.prev-photo-requested(); }
+        next-photo-requested() => { root.next-photo-requested(); }
+        view-mode-changed(value) => { root.view-mode-changed(value); }
+        show-clipping <=> root.show-clipping;
+
+        if root.at-home : WelcomeView {
+            radius: root.integrated-titlebar && !root.maximized ? Metrics.window-radius : 0px;
+            notice: root.has-disk-photo ? "" : root.notice-text;
+            open-photo => { root.open-file-requested(); }
+            open-folder => { root.open-folder-requested(); }
+        }
+    }
+
+    // One bottom console card owns the exposed right rail and all window chrome.
+    // The photo/contact-sheet card is nested above it with a precision hairline
+    // inset on every edge; the wider right inset is the live grading rail.
+    if root.has-disk-photo : Rectangle {
+        visible: !root.at-home;
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        background: transparent;
+
+        // Windows uses a transparent, frameless surface and paints its own
+        // superellipse console. Native-frame platforms keep the rectangular
+        // chrome outside the platform title bar.
+        if root.integrated-titlebar && !root.maximized : SquircleSurface {
+            x: 0px;
+            y: 0px;
+            width: 100%;
+            height: 100%;
+            paint: Palette.console;
+            radius: Metrics.window-radius;
+        }
+        if !root.integrated-titlebar || root.maximized : Rectangle {
+            x: 0px;
+            y: 0px;
+            width: 100%;
+            height: 100%;
+            background: Palette.console;
+        }
+
+        // Upper layer: photo mat / contact sheet. The zero-copy canvas still owns
+        // the actual image viewport below this pure chrome surface.
+        Rectangle {
+            x: Metrics.photo-inset;
+            y: Metrics.photo-inset;
+            width: root.photo-width;
+            height: root.photo-height;
+            clip: true;
+            background: transparent;
+
+            SquircleSurface {
+                x: 0px;
+                y: 0px;
+                width: 100%;
+                height: 100%;
+                paint: Palette.mat;
+                radius: Metrics.photo-radius;
+                round-right-corners: false;
+            }
+
+            // Both views reserve the same header. Keep its drag target behind
+            // buttons and filter chips and entirely outside the photo viewport.
+            if root.integrated-titlebar : WindowDragArea {
+                x: 0px;
+                y: 0px;
+                width: 100%;
+                height: Metrics.titlebar;
+                toggle-maximize => { root.maximized = !root.maximized; }
+            }
+
+            // === MODE 0: 16-BIT DARKROOM DEVELOP VIEWPORT + VISUAL THUMBNAIL FILMSTRIP ===
+            if root.view-mode == 0 : DevelopStage {
+                integrated-titlebar: root.integrated-titlebar;
+                rail-visible: root.rail-visible;
+                gpu-starting: root.gpu-starting;
+                cropping: root.cropping;
+                source-view: root.source-view;
+                crop-left: root.crop-left;
+                crop-top: root.crop-top;
+                crop-right: root.crop-right;
+                crop-bottom: root.crop-bottom;
+                image-aspect: root.image-aspect;
+                preview-image: root.preview-image;
+                actual <=> root.actual;
+                zoom <=> root.zoom;
+                pan-x <=> root.pan-x;
+                pan-y <=> root.pan-y;
+                full-pending <=> root.full-pending;
+                compare-mode <=> root.compare-mode;
+                ai-compare: root.ai-compare;
+                split-position <=> root.split-position;
+                active-tab: root.active-tab;
+                focused-view <=> root.focused-view;
+                hide-panel <=> root.hide-panel;
+                hide-film <=> root.hide-film;
+                has-disk-photo: root.has-disk-photo;
+                decode-stage: root.decode-stage;
+                photo-count: root.photo-count;
+                active-photo-index: root.active-photo-index;
+                photo-items: root.photo-items;
+                notice-text <=> root.notice-text;
+                notice-is-error: root.notice-is-error;
+                back-to-grid => { root.view-mode = 1; root.view-mode-changed(1); }
+                compare-mode-changed(arg0) => { root.compare-mode-changed(arg0); }
+                split-position-changed(arg0) => { root.split-position-changed(arg0); }
+                fit => { root.fit(); }
+                load-original => { root.load-original(); }
+                focus-canvas => { root.clear-text-input-focus(); root.restore-window-focus(); }
+                prev-photo-requested => { root.prev-photo-requested(); }
+                next-photo-requested => { root.next-photo-requested(); }
+                film-range(first, end) => { root.update-film-range(first, end); }
+                photo-selected(arg0) => { root.photo-selected(arg0); }
+            }
+
+            // === MODE 1: DARKROOM CONTACT SHEET THUMBNAIL GRID ===
+            if root.view-mode == 1 : PhotoGrid {
+                integrated: root.integrated-titlebar;
+                toggle-maximize => { root.maximized = !root.maximized; }
+                photo-count: root.visible-count;
+                visible-index: root.visible-index;
+                preview-image: root.preview-image;
+                single-view <=> root.library-single;
+                picking <=> root.picking;
+                busy: root.busy;
+                clear-targets => { root.clear-targets(); }
+                targets: root.targets;
+                decode-stage: root.decode-stage;
+                sync-targets => { root.sync-targets(); }
+                density: root.density;
+                resize-grid(arg0) => { root.resize-grid(arg0); }
+                grouped: root.day-height > 0px;
+                day-header: root.day-header;
+                sheet-height: root.sheet-height;
+                grid-scroll <=> root.grid-scroll;
+                grid-items: root.grid-items;
+                film-range(first, end) => { root.update-film-range(first, end); }
+                film-items: root.photo-items;
+                columns: root.columns;
+                pitch: root.pitch;
+                row-step: root.row-step;
+                active-photo-index: root.active-photo-index;
+                toggle-target(arg0) => { root.toggle-target(arg0); }
+                photo-selected(arg0) => { root.photo-selected(arg0); }
+                photo-opened(arg0) => { root.photo-opened(arg0); }
+                photo-loupe(arg0) => { root.photo-loupe(arg0); }
+                prev-photo-requested => { root.prev-photo-requested(); }
+                next-photo-requested => { root.next-photo-requested(); }
+            }
+        }
+
+        // Bottom layer, exposed on the right: title bar, command deck and grading
+        // inspector all sit on this one continuous console face.
+        if root.rail-visible : ConsoleRail {
+            x: root.width - root.rail-width;
+            y: 0px;
+            width: root.rail-width;
+            height: 100%;
+            integrated-titlebar: root.integrated-titlebar;
+            photo-count: root.photo-count;
+            view-mode <=> root.view-mode;
+            can-undo: root.can-undo;
+            can-redo: root.can-redo;
+            is-neutral: root.is-neutral;
+            has-disk-photo: root.has-disk-photo;
+            empty-library: root.empty-library;
+            settings-open <=> root.settings-open;
+            busy: root.busy;
+            export-status: root.export-status;
+            decode-stage: root.decode-stage;
+            cropping: root.cropping;
+            export-menu <=> root.export-menu;
+            photo-title: root.photo-title;
+            picking: root.picking;
+            resolution-text: root.resolution-text;
+            visible-index: root.visible-index;
+            visible-count: root.visible-count;
+            monitor-name: root.monitor-name;
+            hide-panel: root.hide-panel;
+            focused-view: root.focused-view;
+            crop-left: root.crop-left;
+            crop-top: root.crop-top;
+            crop-right: root.crop-right;
+            crop-bottom: root.crop-bottom;
+            image-aspect: root.image-aspect;
+            window-width: root.width;
+            window-height: root.height;
+            tone-modified: root.tone-modified;
+            curves-modified: root.curves-modified;
+            color-modified: root.color-modified;
+            masks-modified: root.masks-modified;
+            detail-modified: root.detail-modified;
+            compare-mode: root.compare-mode;
+            histogram-image: root.histogram-image;
+            active-tab <=> root.active-tab;
+            active-photo-index: root.active-photo-index;
+            show-clipping <=> root.show-clipping;
+            toggle-maximize => { root.maximized = !root.maximized; }
+            view-mode-changed(arg0) => { root.view-mode-changed(arg0); }
+            open-file-requested => { root.open-file-requested(); }
+            open-folder-requested => { root.open-folder-requested(); }
+            undo-requested => { root.undo-requested(); }
+            redo-requested => { root.redo-requested(); }
+            reset-all => { root.reset-all(); }
+            cancel-task => { root.cancel-task(); }
+            save-sidecar-requested => { root.save-sidecar-requested(); }
+            photo-opened(arg0) => { root.photo-opened(arg0); }
+            begin-crop => { root.begin-crop(); }
+            cancel-crop => { root.cancel-crop(); }
+            apply-crop => { root.apply-crop(); }
+            tab-changed(arg0) => { root.tab-changed(arg0); }
+            restore-focus => { root.clear-text-input-focus(); root.restore-window-focus(); }
+        }
+    }
+
+    if !root.at-home && root.view-mode == 1 && root.notice-text != "" : Rectangle {
+        y: parent.height - 52px;
+        width: min(parent.width - 40px, self.preferred-width);
+        height: 36px;
+        background: root.notice-is-error ? Palette.error-bg : Palette.hover;
+        HorizontalLayout {
+            padding-left: 12px;
+            Text { text: root.notice-text; color: Palette.ink; overflow: elide; vertical-alignment: center; }
+            GhostButton { label: "×"; y: 6px; clicked => { root.notice-text = ""; } }
+        }
+    }
+    if root.export-menu : ExportOverlay {
+        targets: root.targets;
+        visible-count: root.visible-count;
+        ai-proposal-active: root.ai-proposal-active;
+        export-menu <=> root.export-menu;
+        closed => { shortcuts.focus(); }
+    }
+    if SyncConfig.open : SyncOverlay {
+        closed => { shortcuts.focus(); }
+    }
+    if Culling.modal > 0 : CullingDialog {
+        view-edge: root.photo-width + Metrics.photo-inset - Metrics.inset;
+        closed => { shortcuts.focus(); }
+    }
+
+    // Minimalist Settings Modal Overlay (General + AI Engine)
+    if root.settings-open : SettingsOverlay {
+        settings-open <=> root.settings-open;
+        settings-page <=> root.settings-page;
+        locale-changed(arg0) => { root.locale-changed(arg0); }
+        monitor-name: root.monitor-name;
+        closed => { shortcuts.focus(); }
+    }
+    if root.integrated-titlebar : WindowButtons {
+        auto-hide: root.at-home;
+        width: root.at-home ? root.width : 3 * Metrics.caption-width;
+        x: root.width - self.width;
+        y: 0px;
+        z: 10;
+        restored: !root.maximized;
+        minimize => { root.minimized = true; }
+        toggle-maximize => { root.maximized = !root.maximized; }
+        close-requested => { root.close(); }
+    }
+    TooltipHost {
+        z: 20;
+    }
+}

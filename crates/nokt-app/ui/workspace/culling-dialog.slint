@@ -1,0 +1,190 @@
+import { ListView } from "std-widgets.slint";
+import { Palette, TypeScale, Metrics } from "../theme.slint";
+import { L10n } from "../l10n.slint";
+import { GhostButton, SectionHeader, TabButton, TogglePill } from "../controls.slint";
+import { HoverTooltip } from "../tooltip.slint";
+import { Culling } from "culling.slint";
+import { Workspaces } from "recent.slint";
+
+component ViewOptions inherits Rectangle {
+    width: 248px;
+    height: options.preferred-height;
+    background: Palette.panel;
+    border-color: Palette.divider;
+    border-width: 1px;
+    border-radius: Metrics.dialog-radius;
+    TouchArea {}
+    options := VerticalLayout {
+        padding: Metrics.group;
+        spacing: Metrics.gap;
+        if Workspaces.batches.length > 1 || Workspaces.scope >= 0 : GhostButton {
+            label: L10n.zh ? "查看历史批次…" : "Browse previous batches…";
+            height: Metrics.tab;
+            soft: true;
+            active: Workspaces.scope >= 0;
+            enabled: !Workspaces.loading && !Culling.indexing;
+            clicked => { Culling.modal = 5; }
+        }
+        SectionHeader { title: L10n.zh ? "排序" : "Sort by"; }
+        Rectangle {
+            height: Metrics.tab;
+            border-radius: Metrics.radius + 2px;
+            background: Palette.well;
+            HorizontalLayout {
+                padding: 2px;
+                spacing: 2px;
+                for direction[i] in [L10n.zh ? "↑ 升序" : "↑ Ascending", L10n.zh ? "↓ 降序" : "↓ Descending"] : TabButton {
+                    quiet: true;
+                    label: direction;
+                    selected: Culling.descending == (i == 1);
+                    clicked => { if !self.selected { Culling.choose-order(Culling.order, i == 1); } }
+                }
+            }
+        }
+        VerticalLayout {
+            spacing: 2px;
+            for name[i] in Culling.orders : GhostButton {
+                label: name;
+                height: Metrics.tab;
+                active: Culling.order == i;
+                elide: true;
+                clicked => { if !self.active { Culling.choose-order(i, Culling.descending); } }
+            }
+        }
+        Rectangle { height: 1px; background: Palette.divider; }
+        TogglePill {
+            label: L10n.zh ? "折叠同名 RAW+JPG" : "Pair RAW+JPG";
+            checked: Culling.collapsed;
+            enabled: Culling.format == 0;
+            toggled => { Culling.fold-pairs(!Culling.collapsed); }
+        }
+        if Culling.format != 0 : Text {
+            text: L10n.zh ? "格式选「全部」时可配对" : "Pairing requires all formats";
+            color: Palette.muted;
+            font-size: TypeScale.caption;
+        }
+    }
+}
+
+export component CullingDialog inherits Rectangle {
+    in property <length> view-edge;
+    callback closed();
+    private property <bool> batches: Culling.modal == 5;
+    private property <bool> recycle: Culling.modal == 4;
+    private property <bool> camera: Culling.modal == 2;
+    private property <bool> view-options: Culling.modal == 1;
+    private property <[string]> rows: root.batches ? Workspaces.batches : root.recycle ? Culling.paths :
+        root.camera ? Culling.cameras : Culling.lenses;
+    private property <string> selected: root.camera ? Culling.camera : Culling.lens;
+    private property <string> title: root.batches ? (L10n.zh ? "查看历史批次" : "Browse by batch") : root.recycle
+        ? (L10n.zh ? "确认将 " + Culling.paths.length + " 张废片移入回收站？"
+            : Culling.paths.length == 1 ? "Move 1 rejected photo to Trash?"
+            : "Move " + Culling.paths.length + " rejected photos to Trash?")
+        : root.camera ? (L10n.zh ? "筛选机身" : "Filter by camera")
+        : (L10n.zh ? "筛选镜头" : "Filter by lens");
+
+    function dismiss() {
+        if root.recycle { Culling.cancel-review(); }
+        if !Culling.moving {
+            Culling.modal = 0;
+            root.closed();
+        }
+    }
+    function choose(index: int) {
+        if root.batches { Workspaces.choose-batch(index); }
+        else if root.camera { Culling.choose-camera(index); }
+        else { Culling.choose-lens(index); }
+        Culling.modal = 0;
+        root.closed();
+    }
+    init => { HoverTooltip.hide(); scope.focus(); }
+    width: 100%;
+    height: 100%;
+    z: 9;
+    background: root.view-options ? transparent : Palette.scrim;
+    scope := FocusScope {
+        width: 100%;
+        height: 100%;
+        key-pressed(ev) => {
+            if ev.text == Key.Escape { root.dismiss(); }
+            // In particular, Enter cannot implicitly confirm recycling.
+            return accept;
+        }
+        TouchArea { clicked => { if !Culling.moving { root.dismiss(); } } }
+        if root.view-options : ViewOptions {
+            x: root.view-edge - self.width;
+            y: Metrics.photo-inset + Metrics.titlebar;
+        }
+        if !root.view-options : Rectangle {
+            width: root.recycle ? 680px : 420px;
+            height: root.recycle ? 426px : 354px;
+            border-radius: Metrics.dialog-radius;
+            background: Palette.panel;
+            TouchArea {}
+            VerticalLayout {
+                padding: Metrics.inset;
+                spacing: Metrics.gap;
+                SectionHeader { title: root.title; }
+                if root.recycle : Text {
+                    text: L10n.zh
+                        ? "仅移动下列原图。侧车文件和未列出的同名配对照片保留在原位置。"
+                        : "Only the listed originals will move. Sidecars and unlisted paired files stay in place.";
+                    wrap: word-wrap;
+                    color: Palette.body;
+                    font-size: TypeScale.control;
+                }
+                if !root.recycle : GhostButton {
+                    label: L10n.zh ? "全部" : "All";
+                    active: root.batches ? Workspaces.batch < 0 : root.selected == "";
+                    clicked => { root.choose(-1); }
+                }
+                ListView {
+                    vertical-stretch: 1;
+                    min-height: 0px;
+                    for row[index] in root.rows : Rectangle {
+                        height: root.recycle ? max(Metrics.rail-row, name.preferred-height + Metrics.gap) : Metrics.rail-row;
+                        name := Text {
+                            visible: root.recycle;
+                            width: parent.width;
+                            text: row;
+                            color: Palette.muted;
+                            wrap: char-wrap;
+                            font-size: TypeScale.caption;
+                            vertical-alignment: center;
+                        }
+                        if !root.recycle : GhostButton {
+                            width: parent.width;
+                            height: Metrics.tab;
+                            label: root.batches ? (row.starts-with("·") ? (L10n.zh ? "首次打开" : "First visit") :
+                                (L10n.zh ? "批次" : "Batch")) + "  " + row + L10n.photos-unit : row;
+                            tooltip: row;
+                            elide: true;
+                            active: root.batches ? Workspaces.batch == index : root.selected == row;
+                            clicked => { root.choose(index); }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: Metrics.gap;
+                    GhostButton {
+                        height: Metrics.tab;
+                        width: Culling.moving ? 184px : 92px;
+                        label: Culling.moving ? (L10n.zh ? "停止后续移动" : "Stop after current file")
+                            : (L10n.zh ? "取消" : "Cancel");
+                        clicked => { root.dismiss(); }
+                    }
+                    if root.recycle : GhostButton {
+                        height: Metrics.tab;
+                        enabled: !Culling.moving && Culling.paths.length > 0;
+                        width: 140px;
+                        primary: true;
+                        label: Culling.moving ? (L10n.zh ? "正在移动…" : "Moving…")
+                            : (L10n.zh ? "确认移入回收站" : "Move to Trash");
+                        clicked => { Culling.confirm-review(); }
+                    }
+                }
+            }
+        }
+    }
+}

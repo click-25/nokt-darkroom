@@ -1,0 +1,140 @@
+import { Palette, Metrics } from "../theme.slint";
+import { L10n } from "../l10n.slint";
+import { Shortcuts } from "../shortcut-models.slint";
+import { Workspaces } from "recent.slint";
+import { Tool, GhostButton } from "../controls.slint";
+
+export component CanvasHeader inherits Rectangle {
+    in property <length> caption-inset;
+    callback back-to-grid();
+    in property <bool> cropping;
+    in-out property <int> compare-mode;
+    in property <bool> ai-compare;
+    callback compare-mode-changed(int);
+    in-out property <bool> focused-view;
+    in property <int> photo-count;
+    in-out property <bool> hide-film;
+    in property <bool> actual;
+    in property <float> zoom;
+    callback fit();
+    in-out property <bool> full-pending;
+    in property <bool> has-disk-photo;
+    in property <int> decode-stage;
+    callback load-original();
+    in-out property <bool> hide-panel;
+
+    height: Metrics.titlebar;
+    vertical-stretch: 0;
+
+    HorizontalLayout {
+        padding-left: Metrics.group;
+        padding-right: Metrics.group + root.caption-inset;
+        cross-axis-alignment: center;
+        spacing: Metrics.related;
+
+        Tool {
+            width: Metrics.hud-button;
+            height: Metrics.hud-button;
+            overlay: true;
+            glyph: @image-url("../icons/ChevronLeft.svg");
+            label: L10n.back-to-grid;
+            shortcut: Shortcuts.toggle-library;
+            clicked => { root.back-to-grid(); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+
+        Tool {
+            overlay: true;
+            at-right-edge: true;
+            width: Metrics.hud-button;
+            height: Metrics.hud-button;
+            glyph: @image-url("../icons/Columns2.svg");
+            label: L10n.compare-split;
+            shortcut: Shortcuts.toggle-split;
+            enabled: !root.cropping;
+            active: root.compare-mode == 1 && !root.ai-compare;
+            clicked => {
+                let next = (root.compare-mode == 1 && !root.ai-compare) ? 0 : 1;
+                root.compare-mode = next;
+                root.compare-mode-changed(next);
+            }
+        }
+        Tool {
+            overlay: true;
+            at-right-edge: true;
+            width: Metrics.hud-button;
+            height: Metrics.hud-button;
+            glyph: @image-url("../icons/Eye.svg");
+            label: L10n.compare-before;
+            shortcut: Shortcuts.toggle-before;
+            enabled: !root.cropping;
+            active: root.compare-mode == 2 && !root.ai-compare;
+            clicked => {
+                let next = (root.compare-mode == 2 && !root.ai-compare) ? 0 : 2;
+                root.compare-mode = next;
+                root.compare-mode-changed(next);
+            }
+        }
+        // One zoom state button: Fit → 1:1 → Fit. Any custom scroll zoom
+        // returns to Fit on the first click. It stays usable while decoding.
+        if !root.cropping : GhostButton {
+            overlay: true;
+            width: Metrics.hud-button;
+            height: Metrics.hud-button;
+            label: root.full-pending ? "…" :
+                root.actual ? "1:1" :
+                root.zoom == 1 ? (L10n.zh ? "适合" : "Fit") :
+                round(root.zoom * 100) + "%";
+            tooltip: L10n.zh ? "切换适合 / 1:1 原图" : "Toggle Fit / 1:1 Zoom";
+            shortcut: Shortcuts.toggle-actual-zoom;
+            active: root.actual;
+            enabled: root.actual || root.zoom != 1
+                || (root.has-disk-photo && root.decode-stage == 0 && !root.full-pending && !Workspaces.preview-only);
+            clicked => {
+                if root.actual {
+                    root.fit();
+                } else if root.zoom == 1 {
+                    root.fit();
+                    root.full-pending = true;
+                    root.load-original();
+                } else {
+                    root.fit();
+                }
+            }
+        }
+        Tool {
+            overlay: true;
+            at-right-edge: true;
+            width: Metrics.hud-button;
+            height: Metrics.hud-button;
+            glyph: @image-url("../icons/PanelBottom.svg");
+            label: L10n.filmstrip;
+            shortcut: Shortcuts.toggle-filmstrip;
+            enabled: root.photo-count > 0; active: root.hide-film || root.focused-view;
+            clicked => { root.hide-film = !root.focused-view && !root.hide-film; root.focused-view = false; }
+        }
+        Tool {
+            overlay: true;
+            at-right-edge: true;
+            width: Metrics.hud-button;
+            height: Metrics.hud-button;
+            glyph: @image-url("../icons/PanelRight.svg");
+            label: L10n.inspector;
+            shortcut: Shortcuts.toggle-inspector;
+            enabled: !root.cropping;
+            active: root.hide-panel || root.focused-view;
+            clicked => { root.hide-panel = !root.focused-view && !root.hide-panel; root.focused-view = false; }
+        }
+        Tool {
+            overlay: true;
+            at-right-edge: true;
+            width: Metrics.hud-button;
+            height: Metrics.hud-button;
+            glyph: @image-url("../icons/Maximize2.svg");
+            label: L10n.focus-view;
+            shortcut: Shortcuts.toggle-focus-view;
+            active: root.focused-view;
+            clicked => { root.focused-view = !root.focused-view; }
+        }
+    }
+}

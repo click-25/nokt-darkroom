@@ -1,0 +1,339 @@
+import { Palette, TypeScale, Metrics } from "../theme.slint";
+import { L10n } from "../l10n.slint";
+import { GhostButton } from "../controls.slint";
+import { DarkroomSlider } from "../slider.slint";
+import { AiSession, LocalGrade, LocalModels } from "../ai-models.slint";
+import { AiProposalCard } from "ai-proposal.slint";
+import { ScrollPage } from "sections.slint";
+
+export component AiGradePanel inherits ScrollPage {
+    VerticalLayout {
+        padding-right: 4px;
+        alignment: start;
+        spacing: Metrics.gap;
+
+        // 1. Offline model status card
+        Rectangle {
+            border-radius: Metrics.radius;
+            background: Palette.bar;
+            VerticalLayout {
+                padding: Metrics.gap;
+                spacing: Metrics.compact;
+                HorizontalLayout {
+                    alignment: space-between;
+                    spacing: Metrics.compact;
+                    Text {
+                        text: "Nokt Grade v0.8 MAX";
+                        font-size: TypeScale.control;
+                        font-weight: 600;
+                        color: Palette.ink;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: LocalGrade.bundle-ready
+                            ? (L10n.zh ? "离线就绪" : "Offline ready")
+                            : (L10n.zh ? "未检测到权重" : "Model missing");
+                        font-size: TypeScale.caption;
+                        font-weight: 600;
+                        color: LocalGrade.bundle-ready ? Palette.success : Palette.warning;
+                        vertical-alignment: center;
+                    }
+                }
+                if LocalGrade.status-badge != "" : Text {
+                    text: LocalGrade.status-badge;
+                    font-size: TypeScale.caption;
+                    color: Palette.muted;
+                    wrap: word-wrap;
+                }
+                if !LocalGrade.bundle-ready : Text {
+                    text: L10n.zh
+                        ? "未安装离线调色模型或 ONNX Runtime（纯本地零联网）。缺少：" + LocalGrade.missing-summary
+                        : "Offline grading weights or ONNX Runtime not installed (100% local). Missing: " + LocalGrade.missing-summary;
+                    font-size: TypeScale.caption;
+                    color: Palette.warning;
+                    wrap: word-wrap;
+                }
+                if !LocalGrade.bundle-ready : GhostButton {
+                    primary: true;
+                    label: L10n.zh ? "管理模型与安装引导…" : "Manage Models & Setup…";
+                    clicked => { LocalModels.open-settings(); }
+                }
+            }
+        }
+
+        // 2. Primary CTA (Smart Grade Slot 0 or Stop while busy)
+        if LocalGrade.bundle-ready : HorizontalLayout {
+            spacing: Metrics.compact;
+            if !AiSession.is-busy : GhostButton {
+                horizontal-stretch: 1;
+                primary: true;
+                height: Metrics.tab;
+                label: L10n.zh ? "一键智能调色 (v0.8)" : "Smart Grade (v0.8)";
+                enabled: LocalGrade.can-run;
+                clicked => { LocalGrade.run-slot(0); }
+            }
+            if AiSession.is-busy : GhostButton {
+                horizontal-stretch: 1;
+                height: Metrics.tab;
+                label: L10n.zh ? "停止推理" : "Stop";
+                clicked => { AiSession.stop-request(); }
+            }
+        }
+
+        // 3. 12 Style Slots (Master Schools + Classic Film)
+        if LocalGrade.bundle-ready : VerticalLayout {
+            spacing: Metrics.compact;
+            Text {
+                text: L10n.zh ? "大师流派（单次编码 · 秒切）" : "Master styles (instant switch)";
+                font-size: TypeScale.caption;
+                font-weight: 600;
+                color: Palette.muted;
+            }
+            HorizontalLayout {
+                spacing: Metrics.compact;
+                GhostButton {
+                    horizontal-stretch: 1;
+                    label: L10n.zh ? "智能大师 v0.8" : "Auto Smart";
+                    active: LocalGrade.selected-slot == 0;
+                    enabled: LocalGrade.can-run && !AiSession.is-busy;
+                    clicked => { LocalGrade.run-slot(0); }
+                }
+                GhostButton {
+                    horizontal-stretch: 1;
+                    label: L10n.zh ? "人类大师综合" : "Master Mix";
+                    active: LocalGrade.selected-slot == 7;
+                    enabled: LocalGrade.can-run && !AiSession.is-busy;
+                    clicked => { LocalGrade.run-slot(7); }
+                }
+            }
+            HorizontalLayout {
+                spacing: Metrics.compact;
+                GhostButton {
+                    horizontal-stretch: 1;
+                    label: L10n.zh ? "大师暗调电影" : "Dark Cinema";
+                    active: LocalGrade.selected-slot == 8;
+                    enabled: LocalGrade.can-run && !AiSession.is-busy;
+                    clicked => { LocalGrade.run-slot(8); }
+                }
+                GhostButton {
+                    horizontal-stretch: 1;
+                    label: L10n.zh ? "暖金油画柔光" : "Warm Editorial";
+                    active: LocalGrade.selected-slot == 9;
+                    enabled: LocalGrade.can-run && !AiSession.is-busy;
+                    clicked => { LocalGrade.run-slot(9); }
+                }
+            }
+            HorizontalLayout {
+                spacing: Metrics.compact;
+                GhostButton {
+                    horizontal-stretch: 1;
+                    label: L10n.zh ? "浓质冷青电影" : "Cool Teal";
+                    active: LocalGrade.selected-slot == 10;
+                    enabled: LocalGrade.can-run && !AiSession.is-busy;
+                    clicked => { LocalGrade.run-slot(10); }
+                }
+                GhostButton {
+                    horizontal-stretch: 1;
+                    label: L10n.zh ? "禅意侘寂哑光" : "Zen Matte";
+                    active: LocalGrade.selected-slot == 11;
+                    enabled: LocalGrade.can-run && !AiSession.is-busy;
+                    clicked => { LocalGrade.run-slot(11); }
+                }
+            }
+
+            Text {
+                text: L10n.zh ? "经典胶片（零遗忘）" : "Classic film (zero-forgetting)";
+                font-size: TypeScale.caption;
+                font-weight: 600;
+                color: Palette.muted;
+            }
+            HorizontalLayout {
+                spacing: Metrics.compact;
+                GhostButton {
+                    horizontal-stretch: 1;
+                    label: L10n.zh ? "清透自然" : "Soft Natural";
+                    active: LocalGrade.selected-slot == 1;
+                    enabled: LocalGrade.can-run && !AiSession.is-busy;
+                    clicked => { LocalGrade.run-slot(1); }
+                }
+                GhostButton {
+                    horizontal-stretch: 1;
+                    label: L10n.zh ? "纪实低饱和" : "Muted Doc";
+                    active: LocalGrade.selected-slot == 2;
+                    enabled: LocalGrade.can-run && !AiSession.is-busy;
+                    clicked => { LocalGrade.run-slot(2); }
+                }
+            }
+            HorizontalLayout {
+                spacing: Metrics.compact;
+                GhostButton {
+                    horizontal-stretch: 1;
+                    label: L10n.zh ? "暖阳负片" : "Warm Negative";
+                    active: LocalGrade.selected-slot == 3;
+                    enabled: LocalGrade.can-run && !AiSession.is-busy;
+                    clicked => { LocalGrade.run-slot(3); }
+                }
+                GhostButton {
+                    horizontal-stretch: 1;
+                    label: L10n.zh ? "浓郁反转片" : "Vivid Slide";
+                    active: LocalGrade.selected-slot == 4;
+                    enabled: LocalGrade.can-run && !AiSession.is-busy;
+                    clicked => { LocalGrade.run-slot(4); }
+                }
+            }
+            HorizontalLayout {
+                spacing: Metrics.compact;
+                GhostButton {
+                    horizontal-stretch: 1;
+                    label: L10n.zh ? "复古哑光杂志" : "Vintage Matte";
+                    active: LocalGrade.selected-slot == 5;
+                    enabled: LocalGrade.can-run && !AiSession.is-busy;
+                    clicked => { LocalGrade.run-slot(5); }
+                }
+                GhostButton {
+                    horizontal-stretch: 1;
+                    label: L10n.zh ? "电影冷青调" : "Cool Cinema";
+                    active: LocalGrade.selected-slot == 6;
+                    enabled: LocalGrade.can-run && !AiSession.is-busy;
+                    clicked => { LocalGrade.run-slot(6); }
+                }
+            }
+        }
+
+        // 4. Smart Local Sculpting (Light Pilot v0.2 + Adaptive Discretion Gate)
+        if LocalGrade.bundle-ready : Rectangle {
+            border-radius: Metrics.radius;
+            background: Palette.bar;
+            VerticalLayout {
+                padding: Metrics.gap;
+                spacing: Metrics.compact;
+                HorizontalLayout {
+                    alignment: space-between;
+                    spacing: Metrics.compact;
+                    Text {
+                        text: L10n.zh ? "局部塑光 · Light Pilot" : "Local Light Pilot";
+                        font-size: TypeScale.caption;
+                        font-weight: 600;
+                        color: Palette.body;
+                        vertical-alignment: center;
+                    }
+                    if LocalGrade.light-badge != "" : Text {
+                        text: LocalGrade.light-badge;
+                        font-size: TypeScale.caption;
+                        color: Palette.accent-text;
+                        vertical-alignment: center;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: Metrics.compact;
+                    GhostButton {
+                        horizontal-stretch: 1;
+                        label: L10n.zh ? "自动酌情" : "Auto Discreet";
+                        active: LocalGrade.light-mode == 0;
+                        enabled: !AiSession.is-busy;
+                        clicked => { LocalGrade.select-light-mode(0); }
+                    }
+                    GhostButton {
+                        horizontal-stretch: 1;
+                        label: L10n.zh ? "主体聚光" : "Subject Pop";
+                        active: LocalGrade.light-mode == 1;
+                        enabled: !AiSession.is-busy;
+                        clicked => { LocalGrade.select-light-mode(1); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: Metrics.compact;
+                    GhostButton {
+                        horizontal-stretch: 1;
+                        label: L10n.zh ? "金色侧光" : "Golden Beam";
+                        active: LocalGrade.light-mode == 2;
+                        enabled: !AiSession.is-busy;
+                        clicked => { LocalGrade.select-light-mode(2); }
+                    }
+                    GhostButton {
+                        horizontal-stretch: 1;
+                        label: L10n.zh ? "关闭蒙版" : "Masks Off";
+                        active: LocalGrade.light-mode == 3;
+                        enabled: !AiSession.is-busy;
+                        clicked => { LocalGrade.select-light-mode(3); }
+                    }
+                }
+                if LocalGrade.light-mode != 3 : DarkroomSlider {
+                    title: L10n.zh ? "塑光力度" : "Light Amt";
+                    value-text: LocalGrade.light-strength-text;
+                    minimum: 0.0;
+                    maximum: 150.0;
+                    neutral: 100.0;
+                    value: LocalGrade.light-strength;
+                    edited(v) => { LocalGrade.light-strength-changed(v); }
+                    committed => { LocalGrade.light-strength-committed(LocalGrade.light-strength); }
+                    reset-requested => { LocalGrade.light-strength-reset(); }
+                }
+            }
+        }
+
+        // 5. Offline Reference Style Transfer (`transfer_head`)
+        if LocalGrade.bundle-ready : Rectangle {
+            border-radius: Metrics.radius;
+            background: Palette.bar;
+            VerticalLayout {
+                padding: Metrics.gap;
+                spacing: Metrics.compact;
+                Text {
+                    text: LocalGrade.has-reference
+                        ? ((L10n.zh ? "参考样片 · " : "Ref · ") + LocalGrade.reference-name)
+                        : (L10n.zh ? "离线参考仿色（先在参考图上固定效果）" : "Offline Reference Transfer");
+                    font-size: TypeScale.caption;
+                    color: LocalGrade.has-reference ? Palette.accent-text : Palette.muted;
+                    overflow: elide;
+                }
+                HorizontalLayout {
+                    spacing: Metrics.compact;
+                    if !LocalGrade.has-reference : GhostButton {
+                        horizontal-stretch: 1;
+                        label: L10n.zh ? "以当前图为参考" : "Pin current look";
+                        enabled: AiSession.can-pin-reference && !AiSession.is-busy;
+                        clicked => { AiSession.pin-reference(); }
+                    }
+                    if LocalGrade.has-reference : GhostButton {
+                        horizontal-stretch: 1;
+                        primary: true;
+                        label: L10n.zh ? "离线仿色" : "Match Look";
+                        enabled: LocalGrade.can-run && !AiSession.is-busy;
+                        clicked => { LocalGrade.run-reference-match(); }
+                    }
+                    if LocalGrade.has-reference : GhostButton {
+                        label: L10n.zh ? "移除" : "Clear";
+                        enabled: !AiSession.is-busy;
+                        clicked => { AiSession.clear-reference(); }
+                    }
+                }
+            }
+        }
+
+        // 6. Status / error feedback
+        if AiSession.phase-kind != 0 : Rectangle {
+            border-radius: Metrics.radius;
+            background: AiSession.phase-kind == 7 ? Palette.error-bg : Palette.bar;
+            VerticalLayout {
+                padding: Metrics.gap;
+                spacing: Metrics.compact;
+                Text {
+                    text: AiSession.phase-label;
+                    font-size: TypeScale.caption;
+                    font-weight: 600;
+                    color: AiSession.phase-kind == 7 ? Palette.error : Palette.warning;
+                }
+                if AiSession.error-text != "" : Text {
+                    text: AiSession.error-text;
+                    font-size: TypeScale.caption;
+                    color: Palette.error;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        // 7. Full Proposal Card (Strength, Preview, AI Split, Diffs, Apply/Snapshot/Discard)
+        if AiSession.has-proposal : AiProposalCard {}
+    }
+}

@@ -1,0 +1,264 @@
+import { ActionButton, UiLabel } from "../controls.slint";
+import { L10n } from "../l10n.slint";
+import { Metrics, Palette, TypeScale } from "../theme.slint";
+import { HoverHint } from "../tooltip.slint";
+
+export struct WorkspaceRow {
+    key: string,
+    device: string,
+    shoot: bool,
+    dates: string,
+    linked: string,
+    ready: int,
+    imported: int,
+    has-previews: bool,
+    measured: bool,
+    storage: string,
+    name: string,
+    folder: string,
+    last-photo: string,
+    count: int,
+    added: int,
+    resume-first: bool,
+    scope: int,
+    cover: image,
+    has-cover: bool,
+}
+
+export global Workspaces {
+    in property <[WorkspaceRow]> recent;
+    in property <[WorkspaceRow]> shoots;
+    in property <[WorkspaceRow]> folders;
+    in property <string> current-key;
+    in property <string> current-device;
+    in-out property <bool> managing;
+    in-out property <string> operation;
+    callback manage();
+    callback rename-workspace(string, string);
+    callback split-shoot(string, int);
+    callback merge-shoots(string, string);
+    callback clear-previews(string);
+    callback relink(string);
+    callback unlink(string);
+    public function go-back() {
+        if Workspaces.operation != "" { Workspaces.operation = ""; }
+        else { Workspaces.managing = false; }
+    }
+    in property <[WorkspaceRow]> connected;
+    in property <[string]> batches;
+    in property <int> batch: -1;
+    in property <int> scope: -1;
+    in property <bool> offline;
+    in property <bool> active-imported;
+    out property <bool> preview-only: Workspaces.offline && !Workspaces.active-imported;
+    in property <int> import-total;
+    in property <int> import-done;
+    in property <string> import-size;
+    in property <bool> import-latest;
+    in property <bool> importing;
+    in property <bool> choosing-import;
+    out property <bool> import-complete: Workspaces.import-total > 0 && Workspaces.import-total == Workspaces.import-done;
+    out property <bool> show-import: Workspaces.import-total > 0 && (!Workspaces.offline || Workspaces.import-done > 0);
+    callback import-originals();
+    callback cancel-import();
+    in property <int> offline-stage;
+    in property <int> offline-done;
+    in property <int> offline-total;
+    in property <int> new-ready;
+    in property <int> new-total;
+    in property <int> new-failed;
+    in property <int> card-total;
+    callback open-card(string);
+    callback choose-batch(int);
+    in property <bool> picker-open;
+    in property <bool> loading;
+    in property <string> problem;
+    in property <string> current-folder;
+    callback show();
+    callback dismiss();
+    callback resume(string);
+    callback forget(string);
+}
+
+export component WelcomeButton inherits ActionButton {
+    out property <bool> focused: keys.has-focus;
+    border-radius: Metrics.dialog-radius;
+    keys := FocusScope {
+        enabled: root.enabled;
+        key-pressed(ev) => {
+            if ev.text == Key.Return || ev.text == " " {
+                if !ev.repeat && root.enabled { root.clicked(); }
+                return accept;
+            }
+            return reject;
+        }
+    }
+    if root.focused : Rectangle {
+        border-radius: root.border-radius;
+        border-color: Palette.focus-ring;
+        border-width: 1px;
+    }
+}
+
+export component WorkspaceCover inherits Rectangle {
+    in property <WorkspaceRow> entry;
+    width: Metrics.recent-cover;
+    height: Metrics.recent-row - 2 * Metrics.gap;
+    border-radius: Metrics.radius;
+    clip: true;
+    background: Palette.start-well;
+    if root.entry.has-cover : Image {
+        width: 100%;
+        height: 100%;
+        source: root.entry.cover;
+        image-fit: cover;
+    }
+    if !root.entry.has-cover : Image {
+        width: Metrics.inset;
+        height: Metrics.inset;
+        source: @image-url("../icons/FolderOpen.svg");
+        colorize: Palette.muted;
+    }
+}
+
+component IconAction inherits WelcomeButton {
+    in property <image> glyph;
+    width: Metrics.button;
+    height: Metrics.button;
+    background: self.hovered && self.enabled ? Palette.hover : transparent;
+    Image {
+        width: Metrics.group;
+        height: Metrics.group;
+        source: root.glyph;
+        colorize: root.enabled ? (root.hovered ? Palette.start-ink : Palette.muted) : Palette.disabled;
+    }
+    HoverHint {
+        active: root.hovered && root.enabled;
+        label: root.label;
+        anchor-x: root.absolute-position.x;
+        anchor-y: root.absolute-position.y;
+        anchor-w: root.width;
+        anchor-h: root.height;
+    }
+}
+
+component RecentItem inherits HorizontalLayout {
+    in property <WorkspaceRow> entry;
+    private property <bool> current: root.entry.key == Workspaces.current-key && Workspaces.picker-open;
+    height: Metrics.recent-row;
+    spacing: Metrics.gap;
+    padding-right: Metrics.gap;
+    cross-axis-alignment: center;
+    WelcomeButton {
+        height: parent.height;
+        horizontal-stretch: 1;
+        label: root.entry.folder + " · " + root.entry.last-photo;
+        enabled: !Workspaces.loading && !root.current;
+        background: !self.enabled ? transparent : self.pressed ? Palette.pressed : self.hovered ? Palette.start-well : transparent;
+        clicked => { Workspaces.resume(root.entry.key); }
+        HorizontalLayout {
+            padding: Metrics.gap;
+            padding-left: Metrics.group;
+            spacing: Metrics.group;
+            WorkspaceCover { entry: root.entry; }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                alignment: center;
+                spacing: Metrics.compact;
+                UiLabel {
+                    text: root.entry.name;
+                    font-size: TypeScale.heading;
+                    font-weight: 500;
+                    min-width: 0px;
+                    color: Palette.start-ink;
+                    overflow: elide;
+                }
+                UiLabel {
+                    text: root.entry.last-photo + "   ·   " + (root.entry.linked != "" ? root.entry.linked : root.entry.folder);
+                    font-size: TypeScale.caption;
+                    color: Palette.muted;
+                    min-width: 0px;
+                    overflow: elide;
+                }
+            }
+            VerticalLayout {
+                width: Metrics.start-button-width - Metrics.button;
+                alignment: center;
+                spacing: Metrics.compact;
+                UiLabel {
+                    text: root.current ? (L10n.zh ? "当前照片" : "Current photo")
+                        : root.entry.device == "" || root.entry.linked != "" ? (L10n.zh ? "继续上次" : "Resume")
+                        : !root.entry.measured ? (L10n.zh ? "正在检查…" : "Checking…")
+                        : root.entry.imported > 0 ? (L10n.zh ? "继续上次" : "Resume")
+                        : root.entry.ready == 0 ? (L10n.zh ? "请插回原卡" : "Reconnect card")
+                        : (L10n.zh ? "继续离线修图" : "Resume offline");
+                    font-size: TypeScale.control;
+                    color: Palette.body;
+                    horizontal-alignment: right;
+                    min-width: 0px;
+                    overflow: elide;
+                }
+                UiLabel {
+                    text: root.entry.imported > 0 && root.entry.linked == ""
+                        ? root.entry.imported + "/" + root.entry.count + (L10n.zh ? " 张已导入" : " imported")
+                        : root.entry.device != "" && root.entry.measured && root.entry.linked == ""
+                        ? root.entry.ready + "/" + root.entry.count + (L10n.zh ? " 张可离线" : " offline")
+                        : root.entry.count + (L10n.zh ? " 张照片" : root.entry.count == 1 ? " photo" : " photos");
+                    font-size: TypeScale.caption;
+                    color: Palette.muted;
+                    horizontal-alignment: right;
+                }
+            }
+        }
+    }
+    Rectangle {
+        width: Metrics.button;
+        height: Metrics.button;
+        if !root.current : IconAction {
+            label: L10n.zh ? "从最近打开中移除" : "Remove from recent";
+            glyph: @image-url("../icons/Close.svg");
+            enabled: !Workspaces.loading;
+            clicked => { Workspaces.forget(root.entry.key); }
+        }
+    }
+}
+
+export component AllWorkspacesLink inherits WelcomeButton {
+    label: L10n.zh ? "全部工作空间" : "All workspaces";
+    height: Metrics.tab;
+    enabled: !Workspaces.loading;
+    clicked => { Workspaces.manage(); }
+    HorizontalLayout {
+        alignment: end;
+        padding-left: Metrics.gap;
+        cross-axis-alignment: center;
+        spacing: Metrics.compact;
+        UiLabel {
+            text: root.label;
+            color: !root.enabled ? Palette.disabled : root.hovered ? Palette.start-ink : Palette.body;
+            font-size: TypeScale.control;
+        }
+        Image {
+            width: Metrics.section;
+            height: Metrics.section;
+            source: @image-url("../icons/ChevronRight.svg");
+            colorize: root.enabled && root.hovered ? Palette.start-ink : Palette.muted;
+        }
+    }
+}
+
+export component RecentWorkspaces inherits VerticalLayout {
+    spacing: Metrics.compact;
+    HorizontalLayout {
+        height: Metrics.tab;
+        UiLabel {
+            text: L10n.zh ? "最近打开" : "Recent";
+            font-size: TypeScale.control;
+            color: Palette.muted;
+            horizontal-stretch: 1;
+        }
+        if Workspaces.connected.length == 0 : AllWorkspacesLink {}
+    }
+    for row in Workspaces.recent : RecentItem { entry: row; }
+}

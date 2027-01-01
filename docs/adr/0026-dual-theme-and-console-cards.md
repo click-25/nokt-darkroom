@@ -1,0 +1,25 @@
+# ADR 0026 — Dual-theme tokens and the two-layer console card shell
+
+## 背景
+
+The first desktop shell used a single dark palette spread across a full-width title strip, a flat canvas, and an adjacent Inspector. The next shell direction is a two-layer card composition: one bottom console card, a nested photo/contact-sheet card with a hairline reveal, the grading inspector remaining on the exposed right rail, and window controls hosted by that rail. The product must support both dark and light appearance without letting UI decoration alter the rendered photograph.
+
+## 决策
+
+- **UI-only theme state.** `theme.slint` exports `Theme.dark`. It is window-local presentation state and never enters `EditParams`, the GPU pipeline, sidecars, or L4. Default is dark; Settings → Appearance switches both modes live for the session.
+- **Semantic token pairs.** `Palette` keeps existing semantic names and adds `console` (bottom card / rail) plus explicit light values for every control-surface token. Light mode uses a paper-white console/panels (`#f8f8f8`) with a neutral gray canvas (`mat`, `#e4e4e4`) and the mid-gray `bar` (`#f2f2ef`) between them, so the three concentric surfaces form a calm 228 → 242 → 248 value ramp. The gray was darkened from the `#ececec` trial to restore enough area contrast without adding an outline, shadow, or inset. Dark mode keeps the ember-on-charcoal darkroom.
+- **Overlay and data colors are invariant.** Photo overlays, tooltips and crop/loupe chips keep a dark backing with `on-overlay*` foregrounds; success/warning variants on overlays have dedicated tokens. Luminance ramps use `ramp-dark`/`ramp-light`. Curve tool colors switch by `Theme.dark` because they are data marks, not chrome.
+- **Layout tokens.** `Metrics` owns `window-radius` (16px), `photo-inset` (4px), `photo-radius` (12px = window radius − inset), `rail-inset`, `rail-row`, `rail-ratio`, `rail-min-width`, and `rail-max-width`. The window shell and Inspector consume the same rail tokens so the visible console face and its content cannot drift.
+- **Continuous curvature, not circular `border-radius`.** Both shell cards use `squircle.slint`: a superellipse corner (exponent 3), sampled into cubic Béziers and rendered as a four-corner / crossing-band nine-slice so corners keep a fixed optical size at every card size. The window rounds all four corners; the photo mat rounds only its left two corners, where `window-radius` and `photo-radius` share the same centre and the 4px reveal is their difference. Its right edge stays straight against the rail (`round-right-corners: false`), reading as a sheet nested in the console rather than a floating pill.
+- **Transparent frameless Windows surface.** On Windows the backend selector adds Slint's winit window-attributes hook (`unstable-winit-030`): transparent window, `CornerPreference::DoNotRound`, wgpu alpha surface. `app.slint` paints the console with the squircle surface instead of a square window background; the photo card likewise paints its own mat surface while its content starts transparent. On macOS/native-frame platforms and when maximized, the console falls back to a normal rectangular `Palette.console` fill, avoiding a transparent or rounded edge where the OS frame owns the corners.
+- **Two layers, one console.** The window background is `Palette.console`. The upper photo/grid card uses `Palette.mat`, `photo-radius`, `clip`, and an inset of `photo-inset` on top, bottom and left; its right edge ends `photo-inset` before the exposed rail. The right rail shares the bottom console face and hosts `Toolbar` + `Inspector`; the tray area behind the title row is the window drag region. `WindowButtons` overlays the far right of that title row on Windows.
+- **Toolbar belongs to the rail.** The title bar, command deck and mode/save/export row are stacked in the rail, using `Metrics.titlebar` and `rail-row`. This keeps window controls, file actions and grading on one face. In windowed focus mode the rail is hidden; the photo card expands to the remaining edges.
+- **Hairline tuning.** The inset started at 1–2px in design discussion, was raised to 3px after the first live dark render, then to 4px in the light palette trial; `photo-radius` is kept concentric at `window-radius − photo-inset` (16 − 4 = 12px). Both remain named tokens.
+
+## 影响
+
+- All UI colors continue to originate in `theme.slint`; `ui_theme.rs` guards both theme coverage and consumption of the new card/rail tokens.
+- No Rust state-machine, shader, sidecar schema, or GPU pipeline change is required for theme switching.
+- Theme preference is session-local for this first landing pass, matching the existing locale behaviour; persistence can be added later without changing the token contract.
+- Hiding the Inspector (or entering library mode) keeps the rail and its title/command deck visible; focused view hides the rail. Future iterations may fold the rail into a compact floating title cluster if a fully edge-to-edge library view is desired.
+- Light-theme visual QA remains a rendered-window task, including long translated labels at 960×640 and 1320×860.

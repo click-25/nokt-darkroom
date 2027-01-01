@@ -1,0 +1,153 @@
+import { Palette, TypeScale, Metrics } from "../theme.slint";
+import { L10n } from "../l10n.slint";
+import { Shortcuts } from "../shortcut-models.slint";
+import { GhostButton } from "../controls.slint";
+import { Parameter } from "../models.slint";
+import { EditActions, ToneControls } from "bindings.slint";
+
+struct ToneRegion {
+    left: float,
+    right: float,
+    parameter: Parameter,
+    label: string,
+    value: float,
+    readout: string,
+}
+
+export component HistogramPanel inherits VerticalLayout {
+    in property <image> histogram-image;
+    in property <bool> compact;
+    in property <bool> has-disk-photo;
+    in property <bool> can-adjust;
+    in-out property <bool> show-clipping;
+
+    // Keep the hit area fixed through a drag, but read the live slider value.
+    private property <bool> dragging <=> ToneControls.histogram-dragging;
+    private property <bool> inspecting: root.can-adjust && (touch.has-hover || root.dragging);
+    private property <float> position: (root.dragging ? touch.pressed-x : touch.mouse-x)
+        / max(touch.width, 1px);
+    private property <ToneRegion> region: root.position < 0.1 ? {
+        left: 0.0, right: 0.1, parameter: Parameter.blacks,
+        label: L10n.lbl-blacks, value: ToneControls.blacks, readout: ToneControls.blacks-text
+    } : root.position < 0.3 ? {
+        left: 0.1, right: 0.3, parameter: Parameter.shadows,
+        label: L10n.lbl-shadows, value: ToneControls.shadows, readout: ToneControls.shadows-text
+    } : root.position < 0.7 ? {
+        left: 0.3, right: 0.7, parameter: Parameter.exposure,
+        label: L10n.lbl-exposure, value: ToneControls.exposure, readout: ToneControls.exposure-text
+    } : root.position < 0.9 ? {
+        left: 0.7, right: 0.9, parameter: Parameter.highlights,
+        label: L10n.lbl-highlights, value: ToneControls.highlights, readout: ToneControls.highlights-text
+    } : {
+        left: 0.9, right: 1.0, parameter: Parameter.whites,
+        label: L10n.lbl-whites, value: ToneControls.whites, readout: ToneControls.whites-text
+    };
+
+    vertical-stretch: 0;
+    spacing: Metrics.compact;
+
+    HorizontalLayout {
+        height: 20px;
+        cross-axis-alignment: center;
+        alignment: space-between;
+        HorizontalLayout {
+            spacing: Metrics.related;
+            cross-axis-alignment: center;
+            Text {
+                text: root.inspecting ? root.region.label : L10n.histogram-title;
+                font-size: TypeScale.caption;
+                font-weight: 600;
+                letter-spacing: L10n.zh || root.inspecting ? 0px : 0.6px;
+                color: root.inspecting ? Palette.ink : Palette.muted;
+                vertical-alignment: center;
+            }
+            Text {
+                text: root.inspecting ? root.region.readout : L10n.histogram-meta;
+                font-size: root.inspecting ? TypeScale.caption : TypeScale.micro;
+                font-weight: 400;
+                color: root.inspecting ? Palette.accent-text : Palette.subtle;
+                vertical-alignment: center;
+            }
+        }
+        GhostButton {
+            soft: true;
+            dense: true;
+            height: 20px;
+            width: L10n.zh ? 48px : 72px;
+            label: L10n.clipping-hint;
+            tooltip: L10n.zh ? "高光 / 暗部溢出提示" : "Clipping Warnings";
+            shortcut: Shortcuts.toggle-clipping;
+            active: root.show-clipping;
+            enabled: root.has-disk-photo;
+            clicked => { root.show-clipping = !root.show-clipping; }
+        }
+    }
+
+    Rectangle {
+        height: root.compact ? 52px : 74px;
+        border-radius: Metrics.radius;
+        background: Palette.histogram-bg;
+        clip: true;
+
+        Image {
+            width: 100%;
+            height: 100%;
+            source: root.histogram-image;
+            image-fit: fill;
+        }
+
+        if root.inspecting : Rectangle {
+            x: parent.width * root.region.left;
+            width: parent.width * (root.region.right - root.region.left);
+            height: parent.height;
+            background: Palette.strong;
+            opacity: root.dragging ? 0.16 : 0.10;
+        }
+
+        touch := TouchArea {
+            enabled: root.can-adjust;
+            mouse-cursor: ew-resize;
+            private property <float> initial-value;
+            private property <bool> edited;
+
+            function finish() {
+                root.dragging = false;
+                if self.edited {
+                    self.edited = false;
+                    EditActions.edit-committed();
+                }
+            }
+
+            changed enabled => { if !self.enabled && root.dragging { self.finish(); } }
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                    root.dragging = true;
+                    self.initial-value = root.region.value;
+                } else if root.dragging && (e.kind == PointerEventKind.cancel
+                        || (e.kind == PointerEventKind.up && e.button == PointerEventButton.left)) {
+                    self.finish();
+                }
+            }
+            moved => {
+                if root.dragging {
+                    let dx = (self.mouse-x - self.pressed-x) / 1px;
+                    let exposure = root.region.parameter == Parameter.exposure;
+                    // Scale after rounding so the conditional cannot truncate fractional EV.
+                    let steps = round(dx / (exposure ? 1.0 : 2.0));
+                    let delta = steps / (exposure ? 100.0 : 1.0);
+                    let limit = exposure ? 4.0 : 100.0;
+                    let next = clamp(self.initial-value + delta, -limit, limit);
+                    if (self.edited || abs(dx) >= 2) && abs(next - root.region.value) > 0.0001 {
+                        self.edited = true;
+                        EditActions.param-changed(root.region.parameter, next);
+                    }
+                }
+            }
+            double-clicked => {
+                if root.dragging && !self.edited {
+                    EditActions.param-reset(root.region.parameter);
+                }
+            }
+        }
+    }
+}

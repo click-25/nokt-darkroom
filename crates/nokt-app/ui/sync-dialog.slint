@@ -1,0 +1,343 @@
+import { Palette, TypeScale, Metrics } from "theme.slint";
+import { L10n } from "l10n.slint";
+import { GhostButton, SectionHeader } from "controls.slint";
+import { HoverTooltip } from "tooltip.slint";
+
+export global SyncConfig {
+    in-out property <bool> open: false;
+    // 0 = Batch sync to selected library targets, 1 = Selective copy, 2 = Selective paste
+    in-out property <int> mode: 0;
+    in property <int> target-count: 0;
+    in property <bool> has-copied: false;
+    in property <bool> ai-proposal-active: false;
+
+    in-out property <bool> grp-wb: false;
+    in-out property <bool> grp-tone: true;
+    in-out property <bool> grp-curves: true;
+    in-out property <bool> grp-color: true;
+    in-out property <bool> grp-detail: true;
+    in-out property <bool> grp-optics: false;
+    in-out property <bool> grp-crop: false;
+    in-out property <bool> grp-masks: false;
+
+    in property <bool> mod-wb: false;
+    in property <bool> mod-tone: false;
+    in property <bool> mod-curves: false;
+    in property <bool> mod-color: false;
+    in property <bool> mod-detail: false;
+    in property <bool> mod-optics: false;
+    in property <bool> mod-crop: false;
+    in property <bool> mod-masks: false;
+
+    callback open-batch();
+    callback open-copy();
+    callback open-paste();
+    // 0 = Default grade, 1 = Modified only, 2 = Select all, 3 = Clear all
+    callback select-preset(int);
+    callback confirm();
+}
+
+component SyncGroupCard inherits Rectangle {
+    in property <string> title;
+    in property <string> detail;
+    in property <bool> checked;
+    in property <bool> modified;
+    callback toggled();
+
+    accessible-role: checkbox;
+    accessible-label: root.title + " — " + root.detail;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.toggled(); }
+
+    horizontal-stretch: 1;
+    height: 52px;
+    border-radius: Metrics.radius;
+    border-width: 1px;
+    border-color: root.checked ? Palette.accent : Palette.input-border;
+    background: ta.pressed ? Palette.pressed
+        : root.checked ? Palette.selected
+        : ta.has-hover ? Palette.hover : Palette.bar;
+
+    HorizontalLayout {
+        padding-left: Metrics.gap;
+        padding-right: Metrics.gap;
+        padding-top: Metrics.related;
+        padding-bottom: Metrics.related;
+        spacing: Metrics.gap;
+        cross-axis-alignment: center;
+
+        Rectangle {
+            width: 8px;
+            height: 8px;
+            border-radius: 4px;
+            background: root.checked ? Palette.accent : Palette.tick;
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            alignment: center;
+
+            HorizontalLayout {
+                spacing: Metrics.compact;
+                cross-axis-alignment: center;
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.title;
+                    font-size: TypeScale.control;
+                    font-weight: root.checked ? 600 : 400;
+                    color: root.checked ? Palette.ink : Palette.body;
+                    overflow: elide;
+                }
+                if root.modified : Text {
+                    text: L10n.zh ? "已调" : "Mod";
+                    font-size: TypeScale.micro;
+                    font-weight: 600;
+                    color: Palette.accent-text;
+                }
+            }
+
+            Text {
+                text: root.detail;
+                font-size: TypeScale.micro;
+                color: Palette.muted;
+                overflow: elide;
+            }
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
+}
+
+export component SyncOverlay inherits Rectangle {
+    callback closed();
+
+    private property <int> selected-count:
+        (SyncConfig.grp-wb ? 1 : 0)
+        + (SyncConfig.grp-tone ? 1 : 0)
+        + (SyncConfig.grp-curves ? 1 : 0)
+        + (SyncConfig.grp-color ? 1 : 0)
+        + (SyncConfig.grp-detail ? 1 : 0)
+        + (SyncConfig.grp-optics ? 1 : 0)
+        + (SyncConfig.grp-crop ? 1 : 0)
+        + (SyncConfig.grp-masks ? 1 : 0);
+
+    private property <string> dialog-title:
+        SyncConfig.mode == 1 ? (L10n.zh ? "选择性复制参数" : "Copy Adjustments")
+        : SyncConfig.mode == 2 ? (L10n.zh ? "选择性粘贴参数" : "Paste Adjustments")
+        : (L10n.zh ? ("批量同步到 " + SyncConfig.target-count + " 张照片")
+            : ("Sync Adjustments to " + SyncConfig.target-count + " Photos"));
+
+    private property <string> primary-label:
+        SyncConfig.mode == 1 ? (L10n.zh ? "复制已选" : "Copy")
+        : SyncConfig.mode == 2 ? (L10n.zh ? "粘贴到当前" : "Paste")
+        : (L10n.zh ? ("同步到 " + SyncConfig.target-count + " 张") : ("Sync (" + SyncConfig.target-count + ")"));
+
+    function dismiss() {
+        SyncConfig.open = false;
+        root.closed();
+    }
+
+    function submit() {
+        if root.selected-count <= 0 {
+            return;
+        }
+        SyncConfig.open = false;
+        SyncConfig.confirm();
+        root.closed();
+    }
+
+    init => {
+        HoverTooltip.hide();
+        modal-scope.focus();
+    }
+
+    width: 100%;
+    height: 100%;
+    z: 9;
+    background: Palette.scrim;
+
+    modal-scope := FocusScope {
+        width: 100%;
+        height: 100%;
+        key-pressed(ev) => {
+            if ev.text == Key.Escape {
+                root.dismiss();
+                return accept;
+            }
+            if ev.text == Key.Return {
+                root.submit();
+                return accept;
+            }
+            return accept;
+        }
+
+        TouchArea { clicked => { root.dismiss(); } }
+
+        Rectangle {
+            width: min(parent.width - 48px, 504px);
+            height: min(parent.height - 48px, content.preferred-height);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: Metrics.dialog-radius;
+            background: Palette.panel;
+
+            TouchArea {}
+
+            content := VerticalLayout {
+                padding: Metrics.inset;
+                spacing: Metrics.row-gap;
+
+                SectionHeader {
+                    title: root.dialog-title;
+                    action-label: L10n.btn-close;
+                    action-clicked => { root.dismiss(); }
+                }
+
+                HorizontalLayout {
+                    spacing: Metrics.compact;
+                    for item[idx] in [
+                        L10n.zh ? "默认调色" : "Default Grade",
+                        L10n.zh ? "仅已调整" : "Modified Only",
+                        L10n.zh ? "全选" : "All",
+                        L10n.zh ? "清空" : "None"
+                    ] : GhostButton {
+                        horizontal-stretch: 1;
+                        soft: true;
+                        dense: true;
+                        label: item;
+                        clicked => { SyncConfig.select-preset(idx); }
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: Metrics.gap;
+
+                    HorizontalLayout {
+                        spacing: Metrics.gap;
+                        SyncGroupCard {
+                            title: L10n.zh ? "白平衡" : "White Balance";
+                            detail: L10n.zh ? "色温 · 色调" : "Temperature · Tint";
+                            checked: SyncConfig.grp-wb;
+                            modified: SyncConfig.mod-wb;
+                            toggled => { SyncConfig.grp-wb = !SyncConfig.grp-wb; }
+                        }
+                        SyncGroupCard {
+                            title: L10n.zh ? "光影" : "Tone & Light";
+                            detail: L10n.zh ? "曝光 · 对比 · 影调 · 暗角" : "Exposure · Light · Vignette";
+                            checked: SyncConfig.grp-tone;
+                            modified: SyncConfig.mod-tone;
+                            toggled => { SyncConfig.grp-tone = !SyncConfig.grp-tone; }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: Metrics.gap;
+                        SyncGroupCard {
+                            title: L10n.zh ? "曲线" : "Curves";
+                            detail: L10n.zh ? "影调曲线 · 自由 · RGB 通道" : "Tone · Free · RGB Channels";
+                            checked: SyncConfig.grp-curves;
+                            modified: SyncConfig.mod-curves;
+                            toggled => { SyncConfig.grp-curves = !SyncConfig.grp-curves; }
+                        }
+                        SyncGroupCard {
+                            title: L10n.zh ? "HSL 与色彩" : "Color & HSL";
+                            detail: L10n.zh ? "饱和 · 黑白 · 分级 · 3D LUT" : "Color · B&W · Grading · LUT";
+                            checked: SyncConfig.grp-color;
+                            modified: SyncConfig.mod-color;
+                            toggled => { SyncConfig.grp-color = !SyncConfig.grp-color; }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: Metrics.gap;
+                        SyncGroupCard {
+                            title: L10n.zh ? "细节" : "Detail";
+                            detail: L10n.zh ? "质感 · 锐化 · 降噪 · 颗粒" : "Presence · Sharp · NR · Grain";
+                            checked: SyncConfig.grp-detail;
+                            modified: SyncConfig.mod-detail;
+                            toggled => { SyncConfig.grp-detail = !SyncConfig.grp-detail; }
+                        }
+                        SyncGroupCard {
+                            title: L10n.zh ? "镜头" : "Lens & Optics";
+                            detail: L10n.zh ? "色差 · 去边 · 暗角补偿 · 畸变" : "CA · Defringe · Falloff · Warp";
+                            checked: SyncConfig.grp-optics;
+                            modified: SyncConfig.mod-optics;
+                            toggled => { SyncConfig.grp-optics = !SyncConfig.grp-optics; }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: Metrics.gap;
+                        SyncGroupCard {
+                            title: L10n.zh ? "裁剪与几何" : "Crop & Geometry";
+                            detail: L10n.zh ? "裁切框 · 旋转 · 翻转 · 透视" : "Crop · Rotate · Flip · Tilt";
+                            checked: SyncConfig.grp-crop;
+                            modified: SyncConfig.mod-crop;
+                            toggled => { SyncConfig.grp-crop = !SyncConfig.grp-crop; }
+                        }
+                        SyncGroupCard {
+                            title: L10n.zh ? "局部蒙版" : "Local Masks";
+                            detail: L10n.zh ? "全部蒙版图层与局部调节" : "All mask layers & edits";
+                            checked: SyncConfig.grp-masks;
+                            modified: SyncConfig.mod-masks;
+                            toggled => { SyncConfig.grp-masks = !SyncConfig.grp-masks; }
+                        }
+                    }
+                }
+
+                if SyncConfig.mode != 2 && SyncConfig.ai-proposal-active : Rectangle {
+                    border-radius: Metrics.radius;
+                    background: Palette.warning-bg;
+                    VerticalLayout {
+                        padding: Metrics.related;
+                        Text {
+                            text: L10n.zh
+                                ? "未应用的 AI 预览不参与复制或同步，将使用已提交参数。"
+                                : "Unapplied AI preview is excluded; committed edits will be used.";
+                            font-size: TypeScale.caption;
+                            color: Palette.warning;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Palette.divider;
+                }
+
+                HorizontalLayout {
+                    spacing: Metrics.gap;
+                    cross-axis-alignment: center;
+                    Text {
+                        horizontal-stretch: 1;
+                        text: L10n.zh
+                            ? ("已勾选 " + root.selected-count + " / 8 组 · 始终保留目标 RAW 锚点")
+                            : (root.selected-count + " / 8 groups selected · RAW anchors preserved");
+                        font-size: TypeScale.caption;
+                        color: Palette.muted;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                    GhostButton {
+                        height: Metrics.tab;
+                        label: L10n.zh ? "取消" : "Cancel";
+                        clicked => { root.dismiss(); }
+                    }
+                    GhostButton {
+                        primary: true;
+                        height: Metrics.tab;
+                        min-width: 96px;
+                        label: root.primary-label;
+                        enabled: root.selected-count > 0 && (SyncConfig.mode != 0 || SyncConfig.target-count > 0);
+                        clicked => { root.submit(); }
+                    }
+                }
+            }
+        }
+    }
+}

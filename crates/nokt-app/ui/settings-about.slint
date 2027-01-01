@@ -1,0 +1,70 @@
+import { AboutSlint, Palette as StdPalette } from "std-widgets.slint";
+import { Palette, Theme, TypeScale, Metrics } from "theme.slint";
+import { L10n } from "l10n.slint";
+
+export component SettingsAboutSection inherits VerticalLayout {
+    private property <bool> dark-theme: Theme.dark;
+    spacing: Metrics.gap;
+
+    function sync-slint-scheme() {
+        StdPalette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light;
+    }
+
+    init => {
+        root.sync-slint-scheme();
+    }
+
+    changed dark-theme => {
+        root.sync-slint-scheme();
+    }
+
+    Text {
+        text: L10n.zh ? "关于与开源许可" : "ABOUT & LICENSES";
+        font-size: TypeScale.caption;
+        font-weight: 700;
+        letter-spacing: 0.3px;
+        color: Palette.muted;
+    }
+
+    Rectangle {
+        border-radius: Metrics.radius;
+        background: Palette.bar;
+
+        VerticalLayout {
+            padding: Metrics.gap;
+            spacing: Metrics.related;
+
+            HorizontalLayout {
+                alignment: space-between;
+                spacing: Metrics.gap;
+                Text {
+                    text: "Nokt v0.1.0";
+                    font-size: TypeScale.control;
+                    font-weight: 600;
+                    color: Palette.ink;
+                }
+                Text {
+                    text: "MIT OR Apache-2.0";
+                    font-size: TypeScale.caption;
+                    color: Palette.muted;
+                }
+            }
+
+            Text {
+                text: L10n.zh
+                    ? "原生 UI 由 Slint 驱动（桌面免版税许可 v2.0）；RAW 解码包含静态链接的 rawler 0.8.0（LGPL-2.1，版权归 Daniel Vogelbacher、Pedro Côrte-Real 及贡献者所有）；内置镜头数据库来自 Lensfun（CC BY-SA 3.0），部分图标来自 Lucide / Feather（ISC / MIT）。完整许可与源码获取见发行包 THIRD_PARTY_NOTICES.md 与 licenses/ 目录。"
+                    : "UI powered by Slint (Royalty-free Desktop License v2.0). RAW decoding links rawler 0.8.0 (LGPL-2.1, Copyright © Daniel Vogelbacher, Pedro Côrte-Real & contributors). Embedded lens data: Lensfun (CC BY-SA 3.0); selected UI icons: Lucide / Feather (ISC / MIT). See THIRD_PARTY_NOTICES.md and licenses/ for full license texts and source access.";
+                font-size: TypeScale.caption;
+                wrap: word-wrap;
+                color: Palette.muted;
+            }
+
+            HorizontalLayout {
+                alignment: center;
+                AboutSlint {
+                    preferred-width: 240px;
+                }
+            }
+        }
+    }
+}

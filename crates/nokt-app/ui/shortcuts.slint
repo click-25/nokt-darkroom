@@ -1,0 +1,302 @@
+import { Studio } from "studio.slint";
+import { Culling } from "workspace/culling.slint";
+import { Workspaces } from "workspace/recent.slint";
+import { Shortcuts } from "shortcut-models.slint";
+import { HoverTooltip } from "tooltip.slint";
+import { Retouch } from "inspector/retouch.slint";
+import { ToneControls } from "inspector/bindings.slint";
+import { CropTools } from "workspace/crop-overlay.slint";
+
+export component WindowShortcuts inherits FocusScope {
+    in property <bool> welcome;
+    // The manager replaces the focused button or input on each screen change.
+    // Let the newly mounted text field take focus when editing.
+    private property <string> workspace-screen: Workspaces.managing ? Workspaces.operation : "home";
+    changed workspace-screen => {
+        if root.welcome && self.workspace-screen != "rename" && self.workspace-screen != "split" {
+            self.focus();
+        }
+    }
+    in-out property <bool> export-menu;
+    in-out property <bool> sync-open;
+    in-out property <bool> settings-open;
+    in property <bool> text-input-focused;
+    callback close-settings();
+    callback blur-text-input();
+    in property <bool> cropping;
+    in property <bool> picking;
+    in property <int> active-tab;
+    in property <bool> busy;
+    in property <bool> is-neutral;
+    in-out property <int> compare-mode;
+    in property <bool> ai-compare;
+    callback compare-mode-changed(int);
+    callback cancel-crop();
+    callback apply-crop();
+    callback toggle-crop-requested();
+    in-out property <bool> library-single;
+    in property <bool> has-disk-photo;
+    callback photo-opened(int);
+    in property <int> active-photo-index;
+    in-out property <int> view-mode;
+    in-out property <string> notice-text;
+    in-out property <bool> focused-view;
+    in-out property <bool> hide-film;
+    in-out property <bool> hide-panel;
+    callback open-folder-requested();
+    callback open-file-requested();
+    callback save-sidecar-requested();
+    callback reset-all();
+    callback copy-grade-requested();
+    callback paste-grade-requested();
+    callback toggle-actual-zoom-requested();
+    callback open-masks-requested();
+    callback toggle-mask-overlay-requested();
+    callback brush-radius-nudge(bool);
+    in property <bool> can-redo;
+    callback redo-requested();
+    in property <bool> can-undo;
+    callback undo-requested();
+    in property <int> photo-count;
+    callback prev-photo-requested();
+    callback next-photo-requested();
+    callback view-mode-changed(int);
+    in-out property <bool> show-clipping;
+
+    key-pressed(ev) => {
+        if Culling.modal > 0 {
+            if ev.text == Key.Escape { Culling.cancel-review(); }
+            return accept;
+        }
+        if root.export-menu {
+            if ev.text == Key.Escape { root.export-menu = false; }
+            return accept;
+        }
+        if root.sync-open {
+            if ev.text == Key.Escape { root.sync-open = false; }
+            return accept;
+        }
+        if root.settings-open {
+            if ev.text == Key.Escape { root.close-settings(); }
+            return accept;
+        }
+        if Workspaces.managing {
+            if ev.text == Key.Escape && !Workspaces.loading { Workspaces.go-back(); }
+            if ev.text == Key.Tab || ev.text == Key.Backtab { return reject; }
+            return accept;
+        }
+        if root.welcome && ev.text == Key.Escape && (Workspaces.picker-open || Workspaces.loading) {
+            Workspaces.dismiss();
+            return accept;
+        }
+        // Keep the current photo and inspector mounted until the edit commits.
+        if ToneControls.histogram-dragging { return accept; }
+        if !root.welcome && root.text-input-focused {
+            if ev.text == Key.Escape {
+                root.blur-text-input();
+                return accept;
+            }
+            return reject;
+        }
+        if ev.text == Key.Escape && Studio.dropper { Studio.dropper = false; return accept; }
+        if ev.text == Key.Escape && root.cropping { root.cancel-crop(); return accept; }
+        if ev.text == Key.Escape && root.view-mode == 0 && root.active-tab == 4 && Retouch.editing {
+            Retouch.toggle();
+            return accept;
+        }
+        if ev.text == Key.Return && root.cropping { root.apply-crop(); return accept; }
+        if !root.welcome && ev.text == Key.Return && root.library-single && root.has-disk-photo {
+            root.photo-opened(root.active-photo-index);
+            return accept;
+        }
+        if ev.text == Key.Escape {
+            if !root.welcome && root.view-mode == 1 && root.library-single {
+                root.library-single = false;
+                return accept;
+            }
+            if root.notice-text != "" {
+                root.notice-text = "";
+                return accept;
+            }
+        }
+
+        // Let Tab traverse the welcome actions and recent workspaces.
+        if root.welcome && (ev.text == Key.Tab || ev.text == Key.Backtab) {
+            return reject;
+        }
+        let action = Shortcuts.resolve-key(
+            ev.text,
+            ev.modifiers.control,
+            ev.modifiers.meta,
+            ev.modifiers.shift,
+            ev.modifiers.alt
+        );
+        if action == "" {
+            return reject;
+        }
+
+        // Ignore OS key-repeat for toggles and one-shot actions; allow repeat for stepping actions.
+        let repeatable = action == "prev_photo" || action == "next_photo"
+            || action == "undo" || action == "redo"
+            || action == "brush_size_decrease" || action == "brush_size_increase";
+        if ev.repeat && !repeatable {
+            return accept;
+        }
+
+        HoverTooltip.hide();
+
+        if action == "open_file" {
+            root.open-file-requested();
+            return accept;
+        }
+        if action == "open_folder" {
+            root.open-folder-requested();
+            return accept;
+        }
+        if root.welcome && action != "open_settings" { return accept; }
+        if action == "save_sidecar" {
+            if root.has-disk-photo { root.save-sidecar-requested(); }
+            return accept;
+        }
+        if action == "export" {
+            if root.has-disk-photo && !root.busy && !root.cropping && !Workspaces.preview-only { root.export-menu = true; }
+            return accept;
+        }
+        if action == "open_settings" {
+            root.settings-open = true;
+            return accept;
+        }
+        if action == "undo" {
+            if root.cropping {
+                if CropTools.can-undo { CropTools.undo(); }
+            } else if root.can-undo {
+                root.undo-requested();
+            }
+            return accept;
+        }
+        if action == "redo" {
+            if root.cropping {
+                if CropTools.can-redo { CropTools.redo(); }
+            } else if root.can-redo {
+                root.redo-requested();
+            }
+            return accept;
+        }
+        if action == "reset_all" {
+            if !root.is-neutral && !root.cropping && root.view-mode == 0 { root.reset-all(); }
+            return accept;
+        }
+        if action == "copy_grade" {
+            if !root.cropping { root.copy-grade-requested(); }
+            return accept;
+        }
+        if action == "paste_grade" {
+            if !root.cropping { root.paste-grade-requested(); }
+            return accept;
+        }
+        if action == "toggle_library" {
+            if root.photo-count > 0 {
+                let next-mode = root.view-mode == 0 ? 1 : 0;
+                root.view-mode = next-mode;
+                root.view-mode-changed(next-mode);
+            }
+            return accept;
+        }
+        if action == "prev_photo" {
+            if root.photo-count > 1 && !root.cropping { root.prev-photo-requested(); }
+            return accept;
+        }
+        if action == "next_photo" {
+            if root.photo-count > 1 && !root.cropping { root.next-photo-requested(); }
+            return accept;
+        }
+        if action == "toggle_before" {
+            if root.view-mode == 0 && !root.cropping {
+                let next = (root.compare-mode == 2 && !root.ai-compare) ? 0 : 2;
+                root.compare-mode = next;
+                root.compare-mode-changed(next);
+            }
+            return accept;
+        }
+        if action == "toggle_split" {
+            if root.view-mode == 0 && !root.cropping {
+                let next = (root.compare-mode == 1 && !root.ai-compare) ? 0 : 1;
+                root.compare-mode = next;
+                root.compare-mode-changed(next);
+            }
+            return accept;
+        }
+        if action == "toggle_actual_zoom" {
+            if root.view-mode == 0 && !root.cropping { root.toggle-actual-zoom-requested(); }
+            return accept;
+        }
+        if action == "toggle_focus_view" {
+            if root.view-mode == 0 { root.focused-view = !root.focused-view; }
+            return accept;
+        }
+        if action == "toggle_filmstrip" {
+            if root.view-mode == 0 && root.photo-count > 0 {
+                root.hide-film = !root.focused-view && !root.hide-film;
+                root.focused-view = false;
+            }
+            return accept;
+        }
+        if action == "toggle_inspector" {
+            if root.view-mode == 0 && !root.cropping {
+                root.hide-panel = !root.focused-view && !root.hide-panel;
+                root.focused-view = false;
+            }
+            return accept;
+        }
+        if action == "toggle_clipping" {
+            if root.has-disk-photo && (root.view-mode == 0 || root.library-single) {
+                root.show-clipping = !root.show-clipping;
+            }
+            return accept;
+        }
+        if action == "toggle_crop" {
+            if root.view-mode == 0 { root.toggle-crop-requested(); }
+            return accept;
+        }
+        if action == "toggle_wb_dropper" {
+            if root.view-mode == 0 && root.has-disk-photo && !root.cropping && root.compare-mode == 0 {
+                Studio.dropper = !Studio.dropper;
+            }
+            return accept;
+        }
+        if action == "open_masks" {
+            if root.view-mode == 0 { root.open-masks-requested(); }
+            return accept;
+        }
+        if action == "toggle_mask_overlay" {
+            if root.view-mode == 0 && !root.cropping && root.active-tab == 3 {
+                root.toggle-mask-overlay-requested();
+            }
+            return accept;
+        }
+        if action == "brush_size_decrease" {
+            if root.view-mode == 0 && !root.cropping && root.active-tab == 3 {
+                root.brush-radius-nudge(false);
+            }
+            return accept;
+        }
+        if action == "brush_size_increase" {
+            if root.view-mode == 0 && !root.cropping && root.active-tab == 3 {
+                root.brush-radius-nudge(true);
+            }
+            return accept;
+        }
+        if root.has-disk-photo && !root.cropping
+            && (root.view-mode == 0 || root.library-single || (Studio.visible-selection && !root.picking)) {
+            if action == "rate_clear" { Studio.mark(0); return accept; }
+            if action == "rate_1" { Studio.mark(1); return accept; }
+            if action == "rate_2" { Studio.mark(2); return accept; }
+            if action == "rate_3" { Studio.mark(3); return accept; }
+            if action == "rate_4" { Studio.mark(4); return accept; }
+            if action == "rate_5" { Studio.mark(5); return accept; }
+            if action == "toggle_favorite" { Studio.mark(6); return accept; }
+            if action == "toggle_rejected" { Studio.mark(7); return accept; }
+        }
+        return accept;
+    }
+}

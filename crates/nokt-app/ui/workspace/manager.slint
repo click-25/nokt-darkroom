@@ -1,0 +1,186 @@
+import { UiLabel } from "../controls.slint";
+import { L10n } from "../l10n.slint";
+import { Metrics, Palette, TypeScale } from "../theme.slint";
+import { WelcomeButton, WorkspaceCover, WorkspaceRow, Workspaces } from "recent.slint";
+import { WorkspaceDetail } from "workspace-detail.slint";
+
+component Category inherits WelcomeButton {
+    in property <bool> active;
+    accessible-checkable: true;
+    accessible-checked: root.active;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    preferred-width: 0px;
+    border-radius: Metrics.radius;
+    background: root.active ? Palette.start-selected
+        : root.enabled && self.pressed ? Palette.pressed : root.enabled && self.hovered ? Palette.start-highlight : transparent;
+    UiLabel {
+        text: root.label;
+        horizontal-alignment: center;
+        color: !root.enabled ? Palette.disabled : root.active ? Palette.start-ink : Palette.muted;
+        font-size: TypeScale.control;
+        font-weight: root.active ? 600 : 400;
+    }
+}
+
+component WorkspaceItem inherits WelcomeButton {
+    in property <WorkspaceRow> entry;
+    in property <bool> selected;
+    label: root.entry.name + " · " + root.entry.last-photo;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    height: Metrics.recent-row;
+    background: root.selected ? Palette.start-highlight
+        : self.hovered && root.enabled ? Palette.start-well : transparent;
+    HorizontalLayout {
+        padding: Metrics.gap;
+        padding-right: Metrics.group;
+        spacing: Metrics.group;
+        cross-axis-alignment: center;
+        WorkspaceCover { entry: root.entry; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            spacing: Metrics.compact;
+            UiLabel {
+                text: root.entry.name;
+                font-size: TypeScale.body;
+                color: Palette.start-ink;
+                font-weight: 500;
+                min-width: 0px;
+                overflow: elide;
+            }
+            UiLabel {
+                text: root.entry.dates != "" && root.entry.dates != root.entry.name ? root.entry.dates : root.entry.last-photo;
+                font-size: TypeScale.caption;
+                min-width: 0px;
+                color: Palette.muted;
+                overflow: elide;
+            }
+        }
+        UiLabel {
+            text: root.entry.count + (L10n.zh ? " 张" : root.entry.count == 1 ? " photo" : " photos");
+            horizontal-stretch: 0;
+            font-size: TypeScale.caption;
+            color: root.selected ? Palette.start-ink : Palette.muted;
+        }
+    }
+}
+
+export component WorkspaceManager inherits Rectangle {
+    private property <bool> shoots: Workspaces.shoots.length > 0;
+    private property <[WorkspaceRow]> rows: root.shoots ? Workspaces.shoots : Workspaces.folders;
+    private property <int> selected;
+    private property <int> partner: -1;
+    private property <bool> merging: Workspaces.operation == "merge";
+    private property <bool> browsing: Workspaces.operation == "" && !Workspaces.loading;
+    changed merging => { root.partner = -1; }
+    changed shoots => { root.selected = 0; list.content-y = 0px; }
+    changed rows => { if root.selected >= root.rows.length { root.selected = 0; } }
+
+    VerticalLayout {
+        spacing: Metrics.inset;
+        HorizontalLayout {
+            height: Metrics.tool;
+            cross-axis-alignment: center;
+            UiLabel {
+                text: L10n.zh ? "全部工作空间" : "All workspaces";
+                font-size: TypeScale.workspace-title;
+                font-weight: 600;
+                color: Palette.start-ink;
+                horizontal-stretch: 1;
+            }
+            if Workspaces.operation == "" : back := WelcomeButton {
+                width: Metrics.recent-cover;
+                height: Metrics.tool;
+                label: L10n.zh ? "返回" : "Back";
+                enabled: !Workspaces.loading;
+                background: self.enabled && self.hovered ? Palette.start-well : transparent;
+                clicked => { Workspaces.go-back(); }
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: Metrics.compact;
+                    cross-axis-alignment: center;
+                    Image {
+                        width: Metrics.section;
+                        height: Metrics.section;
+                        source: @image-url("../icons/ChevronLeft.svg");
+                        colorize: back.enabled ? Palette.body : Palette.disabled;
+                    }
+                    UiLabel {
+                        text: back.label;
+                        color: back.enabled ? Palette.body : Palette.disabled;
+                        font-size: TypeScale.control;
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: Metrics.button;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: Metrics.group;
+                Rectangle {
+                    height: Metrics.workspace-action;
+                    border-radius: Metrics.dialog-radius;
+                    background: Palette.start-well;
+                    HorizontalLayout {
+                        padding: Metrics.compact;
+                        spacing: Metrics.compact;
+                        Category {
+                            label: L10n.zh ? "拍摄活动" : "Shoots";
+                            active: root.shoots;
+                            enabled: root.browsing && Workspaces.shoots.length > 0;
+                            clicked => { root.shoots = true; }
+                        }
+                        Category {
+                            label: L10n.zh ? "来源与文件夹" : "Sources & folders";
+                            active: !root.shoots;
+                            enabled: root.browsing && Workspaces.folders.length > 0;
+                            clicked => { root.shoots = false; }
+                        }
+                    }
+                }
+                list := Flickable {
+                    content-width: self.width;
+                    content-height: max(self.height, root.rows.length * Metrics.workspace-step);
+                    changed content-height => {
+                        self.content-y = clamp(self.content-y, self.height - self.content-height, 0px);
+                    }
+                    for item[i] in root.rows : WorkspaceItem {
+                        y: i * Metrics.workspace-step;
+                        width: list.width;
+                        entry: item;
+                        selected: i == root.selected || i == root.partner;
+                        enabled: root.browsing || (root.merging && !Workspaces.loading && i != root.selected
+                            && item.device == root.rows[root.selected].device && item.key != Workspaces.current-key);
+                        clicked => { if root.merging { root.partner = i; } else { root.selected = i; } }
+                        changed focused => {
+                            if self.focused {
+                                list.content-y = clamp(list.content-y, -self.y, list.height - self.y - self.height);
+                            }
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                width: 1px;
+                background: Palette.divider;
+                if list.content-height > list.height : Rectangle {
+                    width: Metrics.compact;
+                    height: max(Metrics.tool, list.height * (list.height / list.content-height));
+                    y: parent.height - list.height + (list.height - self.height)
+                        * clamp(-list.content-y / max(1px, list.content-height - list.height), 0, 1);
+                    border-radius: self.width / 2;
+                    background: Palette.tick;
+                }
+            }
+            if root.rows.length > 0 : WorkspaceDetail {
+                width: Metrics.workspace-detail;
+                entry: root.rows[root.selected];
+                partner: root.rows[max(0, root.partner)];
+                has-partner: root.partner >= 0;
+            }
+        }
+    }
+}

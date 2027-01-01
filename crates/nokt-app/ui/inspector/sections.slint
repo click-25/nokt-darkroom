@@ -1,0 +1,177 @@
+import { Palette, Metrics } from "../theme.slint";
+import { SectionTitle, GhostButton } from "../controls.slint";
+import { HoverTooltip } from "../tooltip.slint";
+
+// Per-window view preferences. Never serialized into a photo.
+export global InspectorView {
+    in-out property <int> last-adjustment;
+    in-out property <int> zone: -1;
+    in-out property <bool> wb-closed;
+    in-out property <bool> light-closed;
+    in-out property <bool> finishing-closed;
+    in-out property <bool> curve-closed;
+    in-out property <bool> presence-closed;
+    in-out property <bool> mixer-closed;
+    in-out property <bool> grading-closed;
+    in-out property <bool> layers-closed;
+    in-out property <bool> geometry-closed;
+    in-out property <bool> local-closed;
+    in-out property <bool> texture-closed;
+    in-out property <bool> noise-closed;
+    in-out property <bool> sharpen-closed;
+    in-out property <bool> optics-closed;
+    in-out property <bool> lut-closed;
+    in-out property <bool> library-filter-closed;
+    in-out property <bool> library-more-open;
+    in-out property <bool> library-photo-closed;
+    in-out property <bool> library-info-closed;
+    in-out property <length> library-offset;
+    in-out property <length> tone-offset;
+    in-out property <length> curves-offset;
+    in-out property <length> color-offset;
+    in-out property <length> masks-offset;
+    in-out property <length> detail-offset;
+    in-out property <length> history-offset;
+}
+
+export component ScrollPage inherits Rectangle {
+    in-out property <length> offset;
+    in property <color> surface: Palette.console;
+    in property <length> top-inset: 0px;
+    in property <length> bottom-inset: 0px;
+    private property <length> scrolled-above: max(0px, -flick.content-y);
+    private property <length> scrolled-below: max(0px, flick.content-height - flick.height + flick.content-y);
+
+    vertical-stretch: 1;
+    min-height: 0px;
+    preferred-height: 0px;
+    background: transparent;
+    changed offset => { HoverTooltip.hide(); }
+
+    flick := Flickable {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        mouse-drag-pan-enabled: false;
+        content-width: self.width;
+        content-height: max(self.height, controls.preferred-height);
+        content-y <=> root.offset;
+        changed content-height => { self.clamp-scroll(); }
+        changed height => { self.clamp-scroll(); }
+        function clamp-scroll() {
+            if self.height > 0px {
+                self.content-y = clamp(self.content-y, self.height - self.content-height, 0px);
+            }
+        }
+        controls := VerticalLayout {
+            x: 0px;
+            y: 0px;
+            width: flick.width;
+            padding-top: root.top-inset;
+            padding-bottom: root.bottom-inset;
+            alignment: start;
+            @children
+        }
+    }
+
+    // Gentle edge fade right against the header/footer boundary when scrolled.
+    if root.scrolled-above > 0.5px : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: min(Metrics.group, root.scrolled-above);
+        background: @linear-gradient(180deg, root.surface 0%, root.surface.with-alpha(0.55) 45%, root.surface.with-alpha(0) 100%);
+    }
+    if root.scrolled-below > 0.5px : Rectangle {
+        x: 0px;
+        y: parent.height - self.height;
+        width: parent.width;
+        height: min(Metrics.group, root.scrolled-below);
+        background: @linear-gradient(0deg, root.surface 0%, root.surface.with-alpha(0.55) 45%, root.surface.with-alpha(0) 100%);
+    }
+}
+
+export component FoldSection inherits VerticalLayout {
+    in property <string> title;
+    in-out property <bool> closed;
+    in property <bool> separated: true;
+    in property <string> action-label;
+    in property <string> action-tooltip;
+    in property <string> action-shortcut;
+    in property <bool> action-enabled: true;
+    in property <bool> action-active;
+    callback action-clicked();
+
+    spacing: 0px;
+
+    if root.separated : VerticalLayout {
+        vertical-stretch: 0;
+        spacing: 0px;
+        Rectangle {
+            height: 1px;
+            vertical-stretch: 0;
+            background: Palette.divider;
+        }
+        Rectangle {
+            height: Metrics.row-gap;
+            vertical-stretch: 0;
+        }
+    }
+
+    HorizontalLayout {
+        height: Metrics.button;
+        cross-axis-alignment: center;
+        Rectangle {
+            horizontal-stretch: 1;
+            height: parent.height;
+            accessible-role: button;
+            accessible-label: root.title;
+            accessible-action-default => { root.closed = !root.closed; }
+            HorizontalLayout {
+                alignment: start;
+                cross-axis-alignment: center;
+                spacing: Metrics.related;
+                Image {
+                    width: 10px;
+                    height: 10px;
+                    source: @image-url("../icons/Disclosure.svg");
+                    transform-rotation: root.closed ? -90deg : 0deg;
+                    colorize: hover.has-hover ? Palette.ink : Palette.subtle;
+                }
+                SectionTitle {
+                    text: root.title;
+                    color: root.closed ? Palette.muted : Palette.ink;
+                }
+            }
+            hover := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.closed = !root.closed; }
+            }
+        }
+        if root.action-label != "" : GhostButton {
+            soft: true;
+            dense: true;
+            height: 22px;
+            label: root.action-label;
+            tooltip: root.action-tooltip;
+            shortcut: root.action-shortcut;
+            enabled: root.action-enabled;
+            active: root.action-active;
+            clicked => { root.action-clicked(); }
+        }
+    }
+    Rectangle {
+        height: root.closed ? 0px : body.preferred-height;
+        visible: !root.closed;
+        clip: true;
+        body := VerticalLayout {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            padding-top: Metrics.gap;
+            spacing: Metrics.related;
+            @children
+        }
+    }
+}

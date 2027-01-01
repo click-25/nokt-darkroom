@@ -1,0 +1,192 @@
+import { FoldSection, InspectorView } from "sections.slint";
+import { Palette, TypeScale, Metrics } from "../theme.slint";
+import { DarkroomSlider } from "../slider.slint";
+import { Studio } from "../studio.slint";
+import { L10n } from "../l10n.slint";
+import { Shortcuts } from "../shortcut-models.slint";
+import { Parameter } from "../models.slint";
+import { GhostButton } from "../controls.slint";
+import { MaskControls, EditActions } from "bindings.slint";
+
+export component MaskGeometry inherits VerticalLayout {
+    spacing: Metrics.row-gap;
+    FoldSection {
+        title: L10n.sec-mask-geom;
+        closed <=> InspectorView.geometry-closed;
+        if MaskControls.active-mask-kind == 0 : Text {
+            text: L10n.hint-drag-linear;
+            font-size: TypeScale.caption;
+            color: Palette.muted;
+            wrap: word-wrap;
+        }
+
+        if MaskControls.active-mask-kind == 1 : VerticalLayout {
+            spacing: Metrics.gap;
+            Text {
+                text: L10n.hint-drag-radial;
+                font-size: TypeScale.caption;
+                color: Palette.muted;
+                wrap: word-wrap;
+            }
+            DarkroomSlider {
+                title: L10n.lbl-mask-rx;
+                value-text: MaskControls.mask-rx-text;
+                minimum: 0.2;
+                maximum: 100.0;
+                neutral: 30.0;
+                curve: 2.2;
+                value <=> MaskControls.mask-rx;
+                edited(v) => { EditActions.param-changed(Parameter.mask-rx, v); }
+                committed => { EditActions.edit-committed(); }
+                reset-requested => { EditActions.param-reset(Parameter.mask-rx); }
+            }
+            DarkroomSlider {
+                title: L10n.lbl-mask-ry;
+                value-text: MaskControls.mask-ry-text;
+                minimum: 0.2;
+                maximum: 100.0;
+                neutral: 28.0;
+                curve: 2.2;
+                value <=> MaskControls.mask-ry;
+                edited(v) => { EditActions.param-changed(Parameter.mask-ry, v); }
+                committed => { EditActions.edit-committed(); }
+                reset-requested => { EditActions.param-reset(Parameter.mask-ry); }
+            }
+            DarkroomSlider {
+                title: L10n.lbl-mask-rotation;
+                value-text: MaskControls.mask-rotation-text;
+                minimum: -180.0;
+                maximum: 180.0;
+                neutral: 0.0;
+                value <=> MaskControls.mask-rotation;
+                edited(v) => { EditActions.param-changed(Parameter.mask-rotation, v); }
+                committed => { EditActions.edit-committed(); }
+                reset-requested => { EditActions.param-reset(Parameter.mask-rotation); }
+            }
+            DarkroomSlider {
+                title: L10n.lbl-mask-feather;
+                value-text: MaskControls.mask-feather-text;
+                minimum: 2.0;
+                maximum: 100.0;
+                neutral: 55.0;
+                value <=> MaskControls.mask-feather;
+                edited(v) => { EditActions.param-changed(Parameter.mask-feather, v); }
+                committed => { EditActions.edit-committed(); }
+                reset-requested => { EditActions.param-reset(Parameter.mask-feather); }
+            }
+        }
+
+        if MaskControls.active-mask-kind == 3 || MaskControls.active-mask-kind == 4 : VerticalLayout {
+            spacing: Metrics.gap;
+            if MaskControls.active-mask-kind == 3 : HorizontalLayout {
+                spacing: Metrics.compact;
+                GhostButton {
+                    horizontal-stretch: 1;
+                    label: L10n.zh ? "涂抹" : "Paint";
+                    active: !MaskControls.erasing;
+                    clicked => { MaskControls.erasing = false; }
+                }
+                GhostButton {
+                    horizontal-stretch: 1;
+                    label: L10n.zh ? "橡皮擦" : "Erase";
+                    active: MaskControls.erasing;
+                    clicked => { MaskControls.erasing = true; }
+                }
+            }
+            HorizontalLayout {
+                spacing: Metrics.related;
+                Text {
+                    horizontal-stretch: 1;
+                    text: MaskControls.active-mask-kind == 3
+                        ? ((L10n.zh ? "滚轮缩放 · 右键平移  " : "Scroll zoom · Right-drag pan  ")
+                            + Studio.segments + "/" + Studio.max-segments
+                            + (Shortcuts.brush-size-decrease != "" || Shortcuts.brush-size-increase != ""
+                                ? "  ·  " + Shortcuts.brush-size-decrease + " / " + Shortcuts.brush-size-increase
+                                : ""))
+                        : (L10n.zh ? "点击照片选取目标颜色 · 滚轮缩放" : "Click photo to sample color · Scroll zoom");
+                    color: Palette.muted;
+                    font-size: TypeScale.caption;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                }
+                if MaskControls.active-mask-kind == 3 : GhostButton {
+                    height: 22px;
+                    y: (parent.height - self.height) / 2;
+                    label: L10n.zh ? "清空" : "Clear";
+                    tooltip: L10n.zh ? "清空当前画笔笔触" : "Clear brush strokes";
+                    enabled: Studio.segments > 0;
+                    clicked => { MaskControls.mask-clear-strokes(); }
+                }
+            }
+            DarkroomSlider {
+                title: MaskControls.active-mask-kind == 3 ? (L10n.zh ? "画笔半径" : "Radius") : (L10n.zh ? "颜色容差" : "Tolerance");
+                minimum: MaskControls.active-mask-kind == 3 ? 0.05 : 0.1;
+                maximum: MaskControls.active-mask-kind == 3 ? 30.0 : 100.0;
+                neutral: MaskControls.active-mask-kind == 3 ? 4.0 : 15.0;
+                curve: MaskControls.active-mask-kind == 3 ? 2.5 : 2.0;
+                value-text: MaskControls.mask-rx-text;
+                value <=> MaskControls.mask-rx;
+                edited(v) => { EditActions.param-changed(Parameter.mask-rx, v); }
+                committed => { EditActions.edit-committed(); }
+                reset-requested => { EditActions.param-reset(Parameter.mask-rx); }
+            }
+            DarkroomSlider {
+                title: L10n.lbl-mask-feather; minimum: 2; maximum: 100; neutral: 55;
+                value-text: MaskControls.mask-feather-text;
+                value <=> MaskControls.mask-feather;
+                edited(v) => { EditActions.param-changed(Parameter.mask-feather, v); }
+                committed => { EditActions.edit-committed(); }
+                reset-requested => { EditActions.param-reset(Parameter.mask-feather); }
+            }
+        }
+        if MaskControls.active-mask-kind == 2 : VerticalLayout {
+            spacing: Metrics.gap;
+            DarkroomSlider {
+                title: L10n.lbl-mask-luma-min;
+                value-text: MaskControls.mask-luma-min-text;
+                minimum: 0.0;
+                maximum: 100.0;
+                neutral: 55.0;
+                value <=> MaskControls.mask-luma-min;
+                edited(v) => { EditActions.param-changed(Parameter.mask-luma-min, v); }
+                committed => { EditActions.edit-committed(); }
+                reset-requested => { EditActions.param-reset(Parameter.mask-luma-min); }
+            }
+            DarkroomSlider {
+                title: L10n.lbl-mask-luma-max;
+                value-text: MaskControls.mask-luma-max-text;
+                minimum: 0.0;
+                maximum: 100.0;
+                neutral: 100.0;
+                value <=> MaskControls.mask-luma-max;
+                edited(v) => { EditActions.param-changed(Parameter.mask-luma-max, v); }
+                committed => { EditActions.edit-committed(); }
+                reset-requested => { EditActions.param-reset(Parameter.mask-luma-max); }
+            }
+            DarkroomSlider {
+                title: L10n.lbl-mask-feather;
+                value-text: MaskControls.mask-feather-text;
+                minimum: 2.0;
+                maximum: 100.0;
+                neutral: 55.0;
+                value <=> MaskControls.mask-feather;
+                edited(v) => { EditActions.param-changed(Parameter.mask-feather, v); }
+                committed => { EditActions.edit-committed(); }
+                reset-requested => { EditActions.param-reset(Parameter.mask-feather); }
+            }
+        }
+
+        DarkroomSlider {
+            title: L10n.lbl-mask-opacity;
+            value-text: MaskControls.mask-opacity-text;
+            minimum: 0.0;
+            maximum: 100.0;
+            neutral: 100.0;
+            value <=> MaskControls.mask-opacity;
+            edited(v) => { EditActions.param-changed(Parameter.mask-opacity, v); }
+            committed => { EditActions.edit-committed(); }
+            reset-requested => { EditActions.param-reset(Parameter.mask-opacity); }
+        }
+    }
+
+}

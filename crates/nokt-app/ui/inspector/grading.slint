@@ -1,0 +1,115 @@
+import { Palette, Metrics, TypeScale } from "../theme.slint";
+import { L10n } from "../l10n.slint";
+import { Parameter } from "../models.slint";
+import { DarkroomSlider } from "../slider.slint";
+import { ColorControls, EditActions } from "bindings.slint";
+import { GradingWheel } from "wheel.slint";
+import { InspectorView } from "sections.slint";
+
+component PreciseGrade inherits VerticalLayout {
+    in property <int> zone;
+    spacing: Metrics.related;
+    DarkroomSlider {
+        title: L10n.lbl-hsl-hue;
+        minimum: 0;
+        maximum: 360;
+        neutral: root.zone == 0 ? ColorControls.neutral-shd-hue :
+            root.zone == 1 ? ColorControls.neutral-mid-hue : ColorControls.neutral-hgh-hue;
+        track-style: 3;
+        property <Parameter> key: root.zone == 0 ? Parameter.split-shd-hue :
+            root.zone == 1 ? Parameter.split-mid-hue : Parameter.split-hgh-hue;
+        value: root.zone == 0 ? ColorControls.split-shd-hue :
+            root.zone == 1 ? ColorControls.split-mid-hue : ColorControls.split-hgh-hue;
+        value-text: root.zone == 0 ? ColorControls.split-shd-hue-text :
+            root.zone == 1 ? ColorControls.split-mid-hue-text : ColorControls.split-hgh-hue-text;
+        edited(v) => { EditActions.param-changed(self.key, v); }
+        committed => { EditActions.edit-committed(); }
+        reset-requested => { EditActions.param-reset(self.key); }
+    }
+    DarkroomSlider {
+        title: L10n.lbl-hsl-sat;
+        minimum: 0;
+        maximum: 100;
+        track-style: 0;
+        property <Parameter> key: root.zone == 0 ? Parameter.split-shd-sat :
+            root.zone == 1 ? Parameter.split-mid-sat : Parameter.split-hgh-sat;
+        value: root.zone == 0 ? ColorControls.split-shd-sat :
+            root.zone == 1 ? ColorControls.split-mid-sat : ColorControls.split-hgh-sat;
+        value-text: root.zone == 0 ? ColorControls.split-shd-sat-text :
+            root.zone == 1 ? ColorControls.split-mid-sat-text : ColorControls.split-hgh-sat-text;
+        edited(v) => { EditActions.param-changed(self.key, v); }
+        committed => { EditActions.edit-committed(); }
+        reset-requested => { EditActions.param-reset(self.key); }
+    }
+    DarkroomSlider {
+        title: L10n.lbl-hsl-lum;
+        minimum: -100;
+        maximum: 100;
+        track-style: 0;
+        property <Parameter> key: root.zone == 0 ? Parameter.split-shd-lum :
+            root.zone == 1 ? Parameter.split-mid-lum : Parameter.split-hgh-lum;
+        value: root.zone == 0 ? ColorControls.split-shd-lum :
+            root.zone == 1 ? ColorControls.split-mid-lum : ColorControls.split-hgh-lum;
+        value-text: root.zone == 0 ? ColorControls.split-shd-lum-text :
+            root.zone == 1 ? ColorControls.split-mid-lum-text : ColorControls.split-hgh-lum-text;
+        edited(v) => { EditActions.param-changed(self.key, v); }
+        committed => { EditActions.edit-committed(); }
+        reset-requested => { EditActions.param-reset(self.key); }
+    }
+}
+
+export component GradingPanel inherits VerticalLayout {
+    spacing: Metrics.related;
+    in property <bool> compact;
+    private property <length> small: root.compact ? 80px : min(124px, (self.width - 44px) / 2);
+    if InspectorView.zone < 0 : VerticalLayout {
+        spacing: Metrics.compact;
+        HorizontalLayout {
+            alignment: center;
+            GradingWheel {
+                diameter: root.small;
+                zone: 1;
+                focus-zone(i) => { InspectorView.zone = i; }
+            }
+        }
+        HorizontalLayout {
+            alignment: space-between;
+            for index in [0, 2] : GradingWheel {
+                diameter: root.small;
+                zone: index;
+                focus-zone(i) => { InspectorView.zone = i; }
+            }
+        }
+    }
+    if InspectorView.zone >= 0 : VerticalLayout {
+        spacing: Metrics.gap;
+        HorizontalLayout {
+            alignment: center;
+            GradingWheel {
+                expanded: true;
+                diameter: root.compact ? 160px : min(root.width - 32px, 218px);
+                zone: InspectorView.zone;
+                focus-zone(i) => { InspectorView.zone = -1; }
+            }
+        }
+        PreciseGrade { zone: InspectorView.zone; }
+    }
+    if !root.compact : Text {
+        text: L10n.zh ? "Shift 拖动锁定色相 · 双击圆心复位" : "Shift-drag to lock hue · Double-click center to reset";
+        wrap: word-wrap;
+        font-size: TypeScale.caption;
+        color: Palette.muted;
+        horizontal-alignment: center;
+    }
+    DarkroomSlider {
+        title: L10n.lbl-split-balance;
+        value-text: ColorControls.split-balance-text;
+        minimum: -100.0;
+        maximum: 100.0;
+        neutral: 0.0;
+        value <=> ColorControls.split-balance;
+        edited(v) => { EditActions.param-changed(Parameter.split-balance, v); }
+        committed => { EditActions.edit-committed(); }
+        reset-requested => { EditActions.param-reset(Parameter.split-balance); }
+    }
+}

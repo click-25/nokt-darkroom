@@ -1,0 +1,238 @@
+import { UiLabel, DarkroomTextField } from "../controls.slint";
+import { L10n } from "../l10n.slint";
+import { Metrics, Palette, TypeScale } from "../theme.slint";
+import { WelcomeButton, WorkspaceRow, Workspaces } from "recent.slint";
+
+component Command inherits WelcomeButton {
+    in property <bool> primary;
+    height: Metrics.tool;
+    horizontal-stretch: 1;
+    background: !self.enabled ? Palette.start-well : root.primary
+        ? (self.pressed ? Palette.muted : self.hovered ? Palette.body : Palette.start-ink)
+        : self.pressed ? Palette.pressed : self.hovered ? Palette.start-highlight : Palette.start-well;
+    UiLabel {
+        text: root.label;
+        horizontal-alignment: center;
+        color: !root.enabled ? Palette.disabled : root.primary ? Palette.start-bg : Palette.start-ink;
+        font-size: TypeScale.control;
+        font-weight: root.primary ? 500 : 400;
+    }
+}
+
+component ActionRow inherits WelcomeButton {
+    height: Metrics.workspace-action;
+    background: !root.enabled ? transparent : self.pressed ? Palette.pressed
+        : self.hovered ? Palette.start-highlight : transparent;
+    HorizontalLayout {
+        padding-left: Metrics.group;
+        padding-right: Metrics.group;
+        cross-axis-alignment: center;
+        UiLabel {
+            text: root.label;
+            color: !root.enabled ? Palette.disabled : root.hovered ? Palette.start-ink : Palette.body;
+            horizontal-stretch: 1;
+            font-size: TypeScale.control;
+        }
+        Image {
+            width: Metrics.section;
+            height: Metrics.section;
+            source: @image-url("../icons/ChevronRight.svg");
+            colorize: root.enabled ? Palette.muted : Palette.disabled;
+        }
+    }
+}
+
+component ActionGroup inherits Rectangle {
+    border-radius: Metrics.dialog-radius;
+    background: Palette.start-well;
+    VerticalLayout { @children }
+}
+
+component OfflineStatus inherits VerticalLayout {
+    in property <WorkspaceRow> entry;
+    private property <bool> complete: root.entry.measured && root.entry.ready == root.entry.count;
+    spacing: Metrics.gap;
+    HorizontalLayout {
+        height: Metrics.inset;
+        spacing: Metrics.gap;
+        cross-axis-alignment: center;
+        if root.complete : Image {
+            width: Metrics.group;
+            height: Metrics.group;
+            source: @image-url("../icons/Check.svg");
+            colorize: Palette.success;
+        }
+        UiLabel {
+            text: !root.entry.measured ? (L10n.zh ? "正在检查…" : "Checking…")
+                : (L10n.zh ? "可离线编辑   " : "Available offline   ") + root.entry.ready + " / " + root.entry.count;
+            font-size: TypeScale.control;
+            horizontal-stretch: 1;
+            color: root.complete ? Palette.success : Palette.body;
+        }
+        UiLabel {
+            text: root.entry.storage;
+            font-size: TypeScale.caption;
+            color: Palette.muted;
+        }
+    }
+    if !root.complete : Rectangle {
+        height: Metrics.compact;
+        border-radius: self.height / 2;
+        background: Palette.start-highlight;
+        Rectangle {
+            x: 0px;
+            width: parent.width * min(1, root.entry.ready / max(1, root.entry.count));
+            background: Palette.success;
+            border-radius: parent.border-radius;
+        }
+    }
+    UiLabel {
+        text: root.entry.imported > 0 ? (L10n.zh ? "已导入 " + root.entry.imported + " 张，拔卡后可全尺寸导出。"
+                : root.entry.imported + " imported · Full-size export offline")
+            : L10n.zh ? "预览可用于修图。全尺寸导出仍需原片。" : "Keep the originals for full-size export.";
+        color: Palette.muted;
+        font-size: TypeScale.caption;
+        wrap: word-wrap;
+        min-width: 0px;
+    }
+}
+
+export component WorkspaceDetail inherits VerticalLayout {
+    in property <WorkspaceRow> entry;
+    in property <WorkspaceRow> partner;
+    in property <bool> has-partner;
+    private property <bool> current: root.entry.key == Workspaces.current-key;
+    private property <bool> camera: root.entry.device != "";
+    private property <bool> same-device: root.entry.device == Workspaces.current-device;
+    private property <string> mode: Workspaces.operation;
+    private property <string> value;
+    private property <bool> rename: mode == "rename";
+    private property <bool> split: mode == "split";
+    private property <bool> merge: mode == "merge";
+    private property <bool> valid: rename ? value != ""
+        : split ? value.is-float() && value.to-float() > 0 && value.to-float() < entry.count
+            && floor(value.to-float()) == value.to-float()
+        : merge ? has-partner && partner.key != entry.key && partner.device == entry.device : true;
+    changed mode => { value = rename ? entry.name : ""; }
+    function accept() {
+        if root.valid && !Workspaces.loading {
+            if root.rename { Workspaces.rename-workspace(root.entry.key, root.value); }
+            if root.split { Workspaces.split-shoot(root.entry.key, round(root.value.to-float())); }
+            if root.merge { Workspaces.merge-shoots(root.entry.key, root.partner.key); }
+            if root.mode == "clear" { Workspaces.clear-previews(root.entry.key); }
+            if root.mode == "unlink" { Workspaces.unlink(root.entry.key); }
+            Workspaces.operation = "";
+        }
+    }
+    spacing: Metrics.inset;
+    alignment: start;
+    HorizontalLayout {
+        spacing: Metrics.group;
+        cross-axis-alignment: center;
+        VerticalLayout {
+            min-width: 0px;
+            horizontal-stretch: 1;
+            spacing: Metrics.compact;
+            UiLabel {
+                text: root.entry.name;
+                font-size: TypeScale.title;
+                font-weight: 600;
+                color: Palette.start-ink;
+                min-width: 0px;
+                overflow: elide;
+            }
+            UiLabel {
+                text: root.entry.linked != "" ? (L10n.zh ? "原片  " : "Linked  ") + root.entry.linked : root.entry.folder;
+                font-size: TypeScale.caption;
+                color: Palette.muted;
+                min-width: 0px;
+                overflow: elide;
+            }
+        }
+        if root.mode == "" : Command {
+            width: Metrics.recent-cover + Metrics.group;
+            primary: true;
+            label: root.current ? (L10n.zh ? "返回编辑" : "Return") : (L10n.zh ? "打开" : "Open");
+            enabled: !Workspaces.loading;
+            clicked => { Workspaces.resume(root.entry.key); }
+        }
+    }
+    if root.camera : OfflineStatus { entry: root.entry; }
+    if root.mode == "" : VerticalLayout {
+        spacing: Metrics.group;
+        ActionGroup {
+            ActionRow {
+                label: L10n.zh ? "重命名" : "Rename";
+                enabled: !Workspaces.loading;
+                clicked => { Workspaces.operation = "rename"; }
+            }
+            if root.entry.shoot : ActionRow {
+                label: L10n.zh ? "拆分拍摄" : "Split shoot";
+                enabled: !root.current && root.entry.count > 1 && !Workspaces.loading;
+                clicked => { Workspaces.operation = "split"; }
+            }
+            if root.entry.shoot : ActionRow {
+                label: L10n.zh ? "合并拍摄" : "Merge shoots";
+                enabled: !root.current && Workspaces.shoots.length > 1 && !Workspaces.loading;
+                clicked => { Workspaces.operation = "merge"; }
+            }
+        }
+        if root.camera : ActionGroup {
+            ActionRow {
+                label: root.entry.linked == "" ? (L10n.zh ? "关联原片文件夹" : "Link originals") : (L10n.zh ? "更换原片文件夹" : "Change folder");
+                enabled: !Workspaces.loading;
+                clicked => { Workspaces.relink(root.entry.key); }
+            }
+            if root.entry.linked != "" : ActionRow {
+                label: L10n.zh ? "取消关联" : "Unlink";
+                enabled: !root.current && !Workspaces.loading;
+                clicked => { Workspaces.operation = "unlink"; }
+            }
+            if root.entry.has-previews : ActionRow {
+                label: L10n.zh ? "清理离线预览" : "Clear offline previews";
+                enabled: !root.same-device && !Workspaces.loading;
+                clicked => { Workspaces.operation = "clear"; }
+            }
+        }
+        if root.current || (root.same-device && root.camera) : UiLabel {
+            text: L10n.zh ? "切换工作空间后可管理已锁定项。" : "Switch to another source to manage locked items.";
+            color: Palette.muted;
+            font-size: TypeScale.caption;
+            wrap: word-wrap;
+            min-width: 0px;
+        }
+    }
+    if root.mode != "" : VerticalLayout {
+        spacing: Metrics.group;
+        UiLabel {
+            min-width: 0px;
+            max-height: Metrics.recent-row;
+            overflow: elide;
+            wrap: word-wrap;
+            color: Palette.body;
+            font-size: TypeScale.control;
+            text: root.rename ? (L10n.zh ? "为工作空间命名，最多 80 个字符。" : "Name this workspace using up to 80 characters.")
+                : root.split ? (L10n.zh ? "按拍摄时间从早到晚拆成两组。第一组保留多少张？" : "Split in capture order, oldest first. How many photos go in the first shoot?")
+                : root.merge ? (root.has-partner ? (L10n.zh ? "合并到当前拍摄中   " : "Combine with   ") + root.partner.name : (L10n.zh ? "从左侧选择同一张卡的另一次拍摄。" : "Choose a second shoot from the same card on the left."))
+                : root.mode == "unlink" ? (L10n.zh ? "恢复从相机卡读取原片。文件和调色记录都会保留。" : "Use the camera card again. Files and edits are retained.")
+                : (L10n.zh ? "这些预览由多个工作空间共享。清理后需插回原卡才能重新生成。原片和调色记录会保留。" : "These previews are shared. Reconnect the card to rebuild them. Originals and edits will be kept.");
+        }
+        if root.rename || root.split : DarkroomTextField {
+            text <=> root.value;
+            init => { self.focus-input(); }
+            placeholder: root.split ? "1 – " + (root.entry.count - 1) : (L10n.zh ? "名称" : "Name");
+            accepted => { root.accept(); }
+            escape-pressed => { Workspaces.go-back(); }
+        }
+        HorizontalLayout {
+            spacing: Metrics.gap;
+            Command { label: L10n.zh ? "取消" : "Cancel"; clicked => { Workspaces.go-back(); } }
+            Command {
+                primary: true;
+                label: root.mode == "clear" ? (L10n.zh ? "确认清理" : "Clear previews") : (L10n.zh ? "确认" : "Confirm");
+                enabled: root.valid && !Workspaces.loading;
+                clicked => { root.accept(); }
+            }
+        }
+    }
+}

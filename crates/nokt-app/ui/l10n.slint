@@ -1,0 +1,152 @@
+// Single-language UI string catalog (`zh-CN` / `en`) controlled from Settings.
+// Strictly avoids mixed bilingual strings in the darkroom interface.
+
+export global L10n {
+    in-out property <bool> zh: true;
+
+    out property <string> inspector: zh ? "调节面板" : "Inspector";
+    out property <string> filmstrip: zh ? "胶片条" : "Filmstrip";
+    out property <string> focus-view: zh ? "专注模式" : "Focus View";
+    out property <string> previous: zh ? "上一张" : "Previous";
+    out property <string> next: zh ? "下一张" : "Next";
+
+    // Window & Top Bar
+    out property <string> window-title: zh ? "Nokt — 16-bit 线性 RAW 暗房" : "Nokt — 16-bit Linear RAW Darkroom";
+    out property <string> start-title: zh ? "今天想修哪一张？" : "Which photo would you like to edit?";
+    out property <string> status-badge: zh ? "16-bit 线性" : "16-bit linear";
+    out property <string> status-decoding: zh ? "正在解码..." : "DECODING...";
+    out property <string> status-preview-decoding: zh ? "预览 · 解码 16-bit 中..." : "PREVIEW · DECODING F16...";
+    out property <string> btn-open-file: zh ? "打开照片" : "Open Photo";
+    out property <string> btn-open-folder: zh ? "打开文件夹" : "Open Folder";
+    out property <string> mode-library: zh ? "图库" : "Library";
+    out property <string> mode-develop: zh ? "暗房" : "Develop";
+    out property <string> photos-unit: zh ? " 张照片" : " photos";
+    out property <string> small: zh ? "小" : "S";
+    out property <string> medium: zh ? "中" : "M";
+    out property <string> large: zh ? "大" : "L";
+    out property <string> clipping-hint: zh ? "溢出" : "Clipping";
+    out property <string> back-to-grid: zh ? "返回图库" : "Back to Grid";
+    out property <string> open-develop: zh ? "进入暗房" : "Develop";
+    out property <string> compare-after: zh ? "修后" : "After";
+    out property <string> compare-split: zh ? "分屏" : "Split";
+    out property <string> compare-before: zh ? "原图" : "Before";
+    out property <string> tag-before: zh ? "原图" : "BEFORE";
+    out property <string> tag-after: zh ? "修后" : "AFTER";
+    out property <string> btn-save: zh ? "保存" : "Save";
+    out property <string> btn-undo: zh ? "撤销" : "Undo";
+    out property <string> btn-redo: zh ? "重做" : "Redo";
+    out property <string> btn-reset: zh ? "重置" : "Reset";
+    out property <string> btn-settings: zh ? "设置" : "Settings";
+    out property <string> btn-close: zh ? "关闭" : "Close";
+    out property <string> msg-empty-folder: zh ? "该目录及子文件夹内未找到支持的照片（RAW / JPG / PNG / TIFF / WebP / HEIC / AVIF / JXL）。" : "No supported photos (RAW / JPG / PNG / TIFF / WebP / HEIC / AVIF / JXL) found in this folder.";
+    out property <string> msg-sidecar-saved: zh ? "调整已保存到本机" : "Edits saved on this computer";
+
+    // Histogram
+    out property <string> histogram-title: zh ? "直方图" : "HISTOGRAM";
+    out property <string> histogram-meta: zh ? "RGB · 亮度" : "RGB · Luma";
+
+    // Inspector Tabs
+    out property <string> tab-tone: zh ? "光影" : "Tone";
+    out property <string> tab-curve: zh ? "曲线" : "Curve";
+    out property <string> tab-color: zh ? "色彩" : "Color";
+    out property <string> tab-mask: zh ? "蒙版" : "Mask";
+
+    // Tab 0: Tone & White Balance
+    out property <string> sec-wb: zh ? "白平衡" : "WHITE BALANCE";
+    out property <string> lbl-temperature: zh ? "色温" : "Temperature";
+    out property <string> lbl-tint: zh ? "色调" : "Tint";
+    out property <string> sec-light: zh ? "光影" : "LIGHT";
+    out property <string> lbl-exposure: zh ? "曝光" : "Exposure";
+    out property <string> lbl-contrast: zh ? "对比度" : "Contrast";
+    out property <string> lbl-highlights: zh ? "高光" : "Highlights";
+    out property <string> lbl-shadows: zh ? "阴影" : "Shadows";
+    out property <string> lbl-whites: zh ? "白色色阶" : "Whites";
+    out property <string> lbl-blacks: zh ? "黑色色阶" : "Blacks";
+    out property <string> sec-finishing: zh ? "光学修饰" : "FINISHING";
+    out property <string> lbl-vignette: zh ? "暗角" : "Vignette";
+
+    // Tab 1: Tone Curve
+    out property <string> sec-curve: zh ? "影调曲线" : "TONE CURVE";
+    out property <string> act-reset-curve: zh ? "重置曲线" : "Reset Curve";
+    out property <string> matching-camera: zh ? "正在匹配机内 JPEG…" : "Matching preview…";
+    out property <string> camera-match: zh ? "匹配机内 JPEG" : "Camera match";
+    out property <string> raw-rendering: zh ? "RAW 显影" : "RAW rendering";
+    out property <string> natural: zh ? "自然" : "Natural";
+    out property <string> portrait: zh ? "人像" : "Portrait";
+    out property <string> landscape: zh ? "风景" : "Scenic";
+    out property <string> flat: zh ? "平面" : "Flat";
+    out property <string> preset-linear: zh ? "线性" : "Linear";
+    out property <string> preset-medium: zh ? "中对比" : "Medium";
+    out property <string> preset-strong: zh ? "强对比" : "Strong";
+    out property <string> preset-matte: zh ? "胶片褪色" : "Matte";
+    out property <string> lbl-curve-whites: zh ? "白场" : "Whites";
+    out property <string> lbl-curve-highlights: zh ? "亮调" : "Highlights";
+    out property <string> lbl-curve-midtones: zh ? "中间调" : "Midtones";
+    out property <string> lbl-curve-shadows: zh ? "暗调" : "Shadows";
+    out property <string> lbl-curve-blacks: zh ? "黑场" : "Blacks";
+
+    // Tab 2: Color, HSL & Split Toning
+    out property <string> sec-presence: zh ? "色彩" : "COLOR";
+    out property <string> btn-bw-on: zh ? "黑白：开" : "B&W: ON";
+    out property <string> btn-bw-off: zh ? "黑白：关" : "B&W: OFF";
+    out property <string> lbl-vibrance: zh ? "自然饱和度" : "Vibrance";
+    out property <string> lbl-saturation: zh ? "饱和度" : "Saturation";
+    out property <string> sec-hsl: zh ? "HSL 混色器" : "HSL MIXER";
+    out property <string> sec-bw-mix: zh ? "黑白滤镜混合" : "B&W FILTER MIX";
+    out property <string> act-reset-all-hsl: zh ? "重置全部" : "Reset All";
+    out property <string> act-reset-band: zh ? "重置该色" : "Reset Band";
+    out property <string> lbl-hsl-hue: zh ? "色相" : "Hue";
+    out property <string> lbl-hsl-sat: zh ? "饱和度" : "Saturation";
+    out property <string> lbl-hsl-lum: zh ? "明度" : "Luminance";
+    out property <string> ch-red: zh ? "红" : "R";
+    out property <string> ch-orange: zh ? "橙" : "O";
+    out property <string> ch-yellow: zh ? "黄" : "Y";
+    out property <string> ch-green: zh ? "绿" : "G";
+    out property <string> ch-aqua: zh ? "青" : "A";
+    out property <string> ch-blue: zh ? "蓝" : "B";
+    out property <string> ch-purple: zh ? "紫" : "P";
+    out property <string> ch-magenta: zh ? "品" : "M";
+    out property <string> sec-split: zh ? "色彩分级" : "COLOR GRADING";
+    out property <string> act-reset-split: zh ? "重置分级" : "Reset Grading";
+    out property <string> lbl-split-balance: zh ? "平衡" : "Balance";
+
+    // Tab 3: Parametric Local Masks
+    out property <string> sec-masks: zh ? "蒙版图层" : "MASKS";
+    out property <string> btn-add-linear: zh ? "+ 线性渐变" : "+ Linear";
+    out property <string> btn-add-radial: zh ? "+ 径向渐变" : "+ Radial";
+    out property <string> btn-add-luma: zh ? "+ 亮度范围" : "+ Luma";
+    out property <string> btn-overlay-on: zh ? "叠加显示：开" : "Overlay: ON";
+    out property <string> btn-overlay-off: zh ? "叠加显示：关" : "Overlay: OFF";
+    out property <string> btn-mask-on: zh ? "开" : "On";
+    out property <string> btn-mask-off: zh ? "关" : "Off";
+    out property <string> btn-mask-invert: zh ? "反选" : "Invert";
+    out property <string> mask-empty-hint: zh ? "选择渐变、画笔或范围蒙版，然后在下方调整选区内的光影与色彩。" : "Choose a gradient, brush or range mask, then adjust light and color in the selected area.";
+    out property <string> sec-mask-geom: zh ? "蒙版范围" : "MASK GEOMETRY";
+    out property <string> hint-drag-linear: zh ? "拖拽起止点调节范围，拖中心点平移，或在空白处拉出新渐变。" : "Drag endpoints to adjust span, center pin to move, or drag anywhere to redraw.";
+    out property <string> hint-drag-radial: zh ? "拖内部平移，拖四边缩放，拖顶部旋转柄或外缘旋转，拖内圈调羽化，空白处可重画。" : "Drag inside to move, handles to resize, top knob/outer halo to rotate, inner ring for feather.";
+    out property <string> lbl-mask-opacity: zh ? "不透明度" : "Opacity";
+    out property <string> lbl-mask-rx: zh ? "水平半径" : "Width";
+    out property <string> lbl-mask-ry: zh ? "垂直半径" : "Height";
+    out property <string> lbl-mask-rotation: zh ? "旋转角度" : "Rotation";
+    out property <string> lbl-mask-feather: zh ? "羽化" : "Feather";
+    out property <string> lbl-mask-luma-min: zh ? "亮度下限" : "Luma Min";
+    out property <string> lbl-mask-luma-max: zh ? "亮度上限" : "Luma Max";
+    out property <string> sec-mask-local: zh ? "局部调整" : "LOCAL ADJUSTMENTS";
+    out property <string> act-reset-mask: zh ? "重置局部" : "Reset Local";
+
+    // Footer & Settings Panel
+    out property <string> footer-pipeline: zh ? "sRGB 显示" : "sRGB display";
+    out property <string> footer-hint: zh ? "双击滑块可重置" : "Double-click to reset";
+    out property <string> settings-title: zh ? "暗房设置" : "Settings";
+    out property <string> settings-lang-section: zh ? "界面语言" : "INTERFACE LANGUAGE";
+    out property <string> settings-lang-desc: zh ? "即时切换界面显示语言，无需重启。" : "Switch interface language immediately without restarting.";
+    out property <string> settings-engine-section: zh ? "渲染管线状态" : "ENGINE PIPELINE";
+    out property <string> settings-working-space: zh ? "内部工作空间" : "Working Space";
+    out property <string> settings-working-space-val: zh ? "场景线性 Rgba16Float" : "Scene-Linear Rgba16Float";
+    out property <string> settings-display-exit: zh ? "显示输出转换" : "Display Output";
+    out property <string> settings-display-exit-val: zh ? "IEC 61966-2-1 sRGB" : "IEC 61966-2-1 sRGB";
+    out property <string> settings-transport: zh ? "画布与直方图传输" : "Canvas & Histogram";
+    out property <string> settings-transport-val: zh ? "wgpu 显存零拷贝" : "wgpu VRAM Zero-Copy";
+    out property <string> settings-sidecar: zh ? "调整存储" : "Edit storage";
+    out property <string> settings-sidecar-val: zh ? "本机 · JSON v14" : "Local · JSON v14";
+}

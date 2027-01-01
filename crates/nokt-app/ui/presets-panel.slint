@@ -1,0 +1,309 @@
+import { Palette, TypeScale, Metrics } from "theme.slint";
+import { L10n } from "l10n.slint";
+import { Shortcuts } from "shortcut-models.slint";
+import { SyncConfig } from "sync-dialog.slint";
+import { DarkroomSlider } from "slider.slint";
+import { DarkroomTextField, GhostButton, SectionHeader } from "controls.slint";
+
+export struct PresetRow {
+    id: string,
+    name: string,
+    builtin: bool,
+    active: bool,
+}
+
+export global PresetsConfig {
+    in property <[PresetRow]> builtin-presets;
+    in property <[PresetRow]> user-presets;
+    in property <bool> has-active-preset: false;
+    in property <string> active-preset-name: "";
+    in-out property <float> strength: 100;
+    in property <string> strength-text: "100%";
+    in-out property <bool> text-input-focused: false;
+    in property <string> status-text: "";
+    in property <bool> status-is-error: false;
+
+    callback apply-preset(string);
+    callback strength-changed(float);
+    callback strength-committed();
+    callback strength-reset();
+    callback save-user-preset(string);
+    callback rename-user-preset(string, string);
+    callback delete-user-preset(string);
+    callback import-preset-file();
+    callback export-preset-file();
+    callback blur-inputs();
+}
+
+export component PresetsPanel inherits VerticalLayout {
+    private property <bool> creating: false;
+    private property <string> new-name: "";
+    private property <string> renaming-id: "";
+    private property <string> rename-draft: "";
+
+    function cancel-inline() {
+        root.creating = false;
+        root.renaming-id = "";
+        PresetsConfig.text-input-focused = false;
+        PresetsConfig.blur-inputs();
+    }
+
+    alignment: start;
+    spacing: Metrics.row-gap;
+    padding-right: 4px;
+    padding-bottom: Metrics.group;
+
+    // 1. Active Preset Strength Slider
+    Rectangle {
+        border-radius: Metrics.radius;
+        background: Palette.bar;
+
+        VerticalLayout {
+            padding: Metrics.gap;
+            spacing: Metrics.related;
+
+            HorizontalLayout {
+                spacing: Metrics.compact;
+                cross-axis-alignment: center;
+                Text {
+                    horizontal-stretch: 1;
+                    text: PresetsConfig.has-active-preset
+                        ? PresetsConfig.active-preset-name
+                        : (L10n.zh ? "点击下方预设后可调节强度" : "Apply a preset below to adjust strength");
+                    font-size: TypeScale.caption;
+                    font-weight: PresetsConfig.has-active-preset ? 600 : 400;
+                    color: PresetsConfig.has-active-preset ? Palette.ink : Palette.muted;
+                    overflow: elide;
+                }
+                if PresetsConfig.has-active-preset : GhostButton {
+                    dense: true;
+                    height: 20px;
+                    label: "100%";
+                    tooltip: L10n.zh ? "复位强度到 100%" : "Reset strength to 100%";
+                    enabled: abs(PresetsConfig.strength - 100) > 0.5;
+                    clicked => { PresetsConfig.strength-reset(); }
+                }
+            }
+
+            if PresetsConfig.has-active-preset : DarkroomSlider {
+                title: L10n.zh ? "预设强度" : "Strength";
+                minimum: 0;
+                maximum: 100;
+                neutral: 100;
+                value <=> PresetsConfig.strength;
+                value-text: PresetsConfig.strength-text;
+                edited(v) => { PresetsConfig.strength-changed(v); }
+                committed => { PresetsConfig.strength-committed(); }
+                reset-requested => { PresetsConfig.strength-reset(); }
+            }
+        }
+    }
+
+    // 2. User Preset Library (saved in user config presets directory)
+    SectionHeader {
+        title: L10n.zh ? "用户预设" : "USER PRESETS";
+        action-label: root.creating ? "" : (L10n.zh ? "＋ 保存当前" : "+ Save");
+        action-clicked => {
+            root.renaming-id = "";
+            root.new-name = "";
+            root.creating = true;
+        }
+    }
+
+    if root.creating : HorizontalLayout {
+        spacing: Metrics.compact;
+        DarkroomTextField {
+            horizontal-stretch: 1;
+            text <=> root.new-name;
+            placeholder: L10n.zh ? "输入预设名称…" : "Preset name…";
+            label: L10n.zh ? "新预设名称" : "New preset name";
+            init => { self.focus-input(); }
+            focus-changed(f) => { PresetsConfig.text-input-focused = f; }
+            accepted => {
+                if root.new-name != "" {
+                    PresetsConfig.save-user-preset(root.new-name);
+                    root.cancel-inline();
+                }
+            }
+            escape-pressed => { root.cancel-inline(); }
+        }
+        GhostButton {
+            primary: true;
+            dense: true;
+            height: Metrics.tab;
+            label: L10n.zh ? "保存" : "Save";
+            enabled: root.new-name != "";
+            clicked => {
+                PresetsConfig.save-user-preset(root.new-name);
+                root.cancel-inline();
+            }
+        }
+        GhostButton {
+            dense: true;
+            height: Metrics.tab;
+            label: "×";
+            tooltip: L10n.zh ? "取消" : "Cancel";
+            clicked => { root.cancel-inline(); }
+        }
+    }
+
+    if PresetsConfig.user-presets.length == 0 && !root.creating : Text {
+        text: L10n.zh
+            ? "尚无用户预设。点击「＋ 保存当前」或导入预设文件。"
+            : "No user presets yet. Save current edits or import a file.";
+        wrap: word-wrap;
+        color: Palette.muted;
+        font-size: TypeScale.caption;
+    }
+
+    if PresetsConfig.user-presets.length > 0 : VerticalLayout {
+        spacing: Metrics.compact;
+        for item in PresetsConfig.user-presets : VerticalLayout {
+            spacing: Metrics.compact;
+            if root.renaming-id != item.id : HorizontalLayout {
+                spacing: Metrics.compact;
+                GhostButton {
+                    horizontal-stretch: 1;
+                    elide: true;
+                    soft: !item.active;
+                    label: item.name;
+                    tooltip: item.name;
+                    active: item.active;
+                    clicked => {
+                        root.creating = false;
+                        root.renaming-id = "";
+                        PresetsConfig.apply-preset(item.id);
+                    }
+                }
+                GhostButton {
+                    dense: true;
+                    label: L10n.zh ? "改名" : "Ren";
+                    tooltip: L10n.zh ? "重命名预设" : "Rename preset";
+                    clicked => {
+                        root.creating = false;
+                        root.renaming-id = item.id;
+                        root.rename-draft = item.name;
+                    }
+                }
+                GhostButton {
+                    dense: true;
+                    label: "×";
+                    tooltip: L10n.zh ? "删除预设" : "Delete preset";
+                    clicked => {
+                        root.cancel-inline();
+                        PresetsConfig.delete-user-preset(item.id);
+                    }
+                }
+            }
+            if root.renaming-id == item.id : HorizontalLayout {
+                spacing: Metrics.compact;
+                DarkroomTextField {
+                    horizontal-stretch: 1;
+                    text <=> root.rename-draft;
+                    placeholder: L10n.zh ? "输入新名称…" : "New name…";
+                    label: L10n.zh ? "重命名预设" : "Rename preset";
+                    init => { self.focus-input(); }
+                    focus-changed(f) => { PresetsConfig.text-input-focused = f; }
+                    accepted => {
+                        if root.rename-draft != "" {
+                            PresetsConfig.rename-user-preset(item.id, root.rename-draft);
+                            root.cancel-inline();
+                        }
+                    }
+                    escape-pressed => { root.cancel-inline(); }
+                }
+                GhostButton {
+                    primary: true;
+                    dense: true;
+                    height: Metrics.tab;
+                    label: L10n.zh ? "确定" : "OK";
+                    enabled: root.rename-draft != "";
+                    clicked => {
+                        PresetsConfig.rename-user-preset(item.id, root.rename-draft);
+                        root.cancel-inline();
+                    }
+                }
+                GhostButton {
+                    dense: true;
+                    height: Metrics.tab;
+                    label: "×";
+                    tooltip: L10n.zh ? "取消" : "Cancel";
+                    clicked => { root.cancel-inline(); }
+                }
+            }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: Metrics.compact;
+        GhostButton {
+            horizontal-stretch: 1;
+            dense: true;
+            soft: true;
+            label: L10n.zh ? "导入文件到库…" : "Import file…";
+            clicked => { PresetsConfig.import-preset-file(); }
+        }
+        GhostButton {
+            horizontal-stretch: 1;
+            dense: true;
+            soft: true;
+            label: L10n.zh ? "另存为文件…" : "Export file…";
+            clicked => { PresetsConfig.export-preset-file(); }
+        }
+    }
+
+    if PresetsConfig.status-text != "" : Text {
+        text: PresetsConfig.status-text;
+        wrap: word-wrap;
+        font-size: TypeScale.caption;
+        color: PresetsConfig.status-is-error ? Palette.error : Palette.success;
+    }
+
+    // 3. Built-in Curated Presets
+    SectionHeader { title: L10n.zh ? "内置预设" : "BUILT-IN PRESETS"; }
+    VerticalLayout {
+        spacing: Metrics.compact;
+        for item in PresetsConfig.builtin-presets : GhostButton {
+            elide: true;
+            soft: !item.active;
+            label: item.name;
+            active: item.active;
+            clicked => { PresetsConfig.apply-preset(item.id); }
+        }
+    }
+
+    Text {
+        text: L10n.zh ? "预设仅影响全局调色与细节，保留白平衡、裁剪与蒙版。"
+            : "Presets apply global grade & detail while keeping WB, crop & masks.";
+        wrap: word-wrap;
+        color: Palette.muted;
+        font-size: TypeScale.caption;
+    }
+
+    // 4. Cross-Photo Selective Copy & Paste (single panel entry in Develop scope)
+    Rectangle {
+        height: 1px;
+        background: Palette.divider;
+    }
+    SectionHeader { title: L10n.zh ? "跨图参数同步" : "COPY & PASTE"; }
+    HorizontalLayout {
+        spacing: Metrics.compact;
+        GhostButton {
+            horizontal-stretch: 1;
+            soft: true;
+            label: L10n.zh ? "选择性复制…" : "Copy…";
+            tooltip: L10n.zh ? "按分组复制当前参数" : "Copy selected adjustment groups";
+            shortcut: Shortcuts.copy-grade;
+            clicked => { SyncConfig.open-copy(); }
+        }
+        GhostButton {
+            horizontal-stretch: 1;
+            soft: true;
+            label: L10n.zh ? "选择性粘贴…" : "Paste…";
+            tooltip: L10n.zh ? "按分组粘贴已复制参数" : "Paste selected adjustment groups";
+            shortcut: Shortcuts.paste-grade;
+            enabled: SyncConfig.has-copied;
+            clicked => { SyncConfig.open-paste(); }
+        }
+    }
+}

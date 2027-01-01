@@ -1,0 +1,192 @@
+import { Palette, TypeScale, Metrics } from "../theme.slint";
+import { L10n } from "../l10n.slint";
+import { GhostButton, TogglePill } from "../controls.slint";
+import { AiSession } from "../ai-models.slint";
+
+export component AiHeader inherits VerticalLayout {
+    spacing: Metrics.gap;
+
+    // 1. Compact active model & endpoint bar
+    Rectangle {
+        border-radius: Metrics.radius;
+        background: Palette.bar;
+        VerticalLayout {
+            padding: Metrics.gap;
+            spacing: Metrics.related;
+            HorizontalLayout {
+                spacing: Metrics.compact;
+                GhostButton {
+                    horizontal-stretch: 1;
+                    label: AiSession.configured
+                        ? (AiSession.profile-name + (AiSession.model-id != "" ? " · " + AiSession.model-id : ""))
+                        : (L10n.zh ? "未配置 AI 引擎" : "AI not configured");
+                    active: AiSession.model-picker-open;
+                    enabled: AiSession.configured;
+                    clicked => { AiSession.model-picker-open = !AiSession.model-picker-open; }
+                }
+                GhostButton {
+                    label: L10n.zh ? "设置" : "Setup";
+                    clicked => { AiSession.open-ai-settings(); }
+                }
+            }
+            if AiSession.configured : HorizontalLayout {
+                spacing: Metrics.related;
+                Text {
+                    text: AiSession.endpoint-badge;
+                    font-size: TypeScale.caption;
+                    font-weight: 600;
+                    color: AiSession.endpoint-is-remote ? Palette.warning : Palette.success;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: AiSession.target-host;
+                    font-size: TypeScale.caption;
+                    color: Palette.muted;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+            }
+            if AiSession.model-picker-open && AiSession.configured : VerticalLayout {
+                spacing: Metrics.compact;
+                if AiSession.profile-choices.length > 1 : VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: L10n.zh ? "切换连接配置" : "Switch connection";
+                        font-size: TypeScale.caption;
+                        color: Palette.muted;
+                    }
+                    for item in AiSession.profile-choices : GhostButton {
+                        label: item.name + (item.endpoint-badge != "" ? " · " + item.endpoint-badge : "");
+                        active: item.active;
+                        clicked => {
+                            AiSession.model-picker-open = false;
+                            AiSession.select-profile(item.id);
+                        }
+                    }
+                }
+                if AiSession.model-choices.length > 0 : VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: L10n.zh ? "切换模型" : "Switch model";
+                        font-size: TypeScale.caption;
+                        color: Palette.muted;
+                    }
+                    for m in AiSession.model-choices : GhostButton {
+                        label: m.label;
+                        active: m.selected;
+                        clicked => {
+                            AiSession.model-picker-open = false;
+                            AiSession.select-model(m.id);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Turn mode & privacy options bar
+    if AiSession.configured : VerticalLayout {
+        spacing: Metrics.compact;
+        HorizontalLayout {
+            spacing: Metrics.compact;
+            GhostButton {
+                horizontal-stretch: 1;
+                label: L10n.zh ? "看图调色" : "Vision";
+                active: AiSession.input-mode == 0;
+                clicked => { AiSession.input-mode = 0; AiSession.mode-changed(); }
+            }
+            GhostButton {
+                horizontal-stretch: 1;
+                label: L10n.zh ? "仅数据" : "Data only";
+                active: AiSession.input-mode == 1;
+                clicked => { AiSession.input-mode = 1; AiSession.mode-changed(); }
+            }
+            GhostButton {
+                horizontal-stretch: 1;
+                label: L10n.zh ? "纯诊断" : "Diagnose";
+                active: AiSession.input-mode >= 2;
+                clicked => {
+                    AiSession.input-mode = AiSession.vision-usable ? 2 : 3;
+                    AiSession.mode-changed();
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: Metrics.compact;
+            TogglePill {
+                horizontal-stretch: 1;
+                label: L10n.zh ? "精细复核" : "Refine";
+                checked: AiSession.enable-refine-review;
+                enabled: AiSession.input-mode < 2;
+                toggled => {
+                    AiSession.enable-refine-review = !AiSession.enable-refine-review;
+                    AiSession.mode-changed();
+                }
+            }
+            TogglePill {
+                horizontal-stretch: 1;
+                label: L10n.zh ? "从中性起" : "From neutral";
+                checked: AiSession.start-from-neutral;
+                enabled: AiSession.input-mode < 2;
+                toggled => {
+                    AiSession.start-from-neutral = !AiSession.start-from-neutral;
+                    AiSession.mode-changed();
+                }
+            }
+            GhostButton {
+                label: L10n.zh ? "发送详情" : "Data";
+                active: AiSession.outbound-open;
+                clicked => {
+                    AiSession.outbound-open = !AiSession.outbound-open;
+                    AiSession.mode-changed();
+                }
+            }
+        }
+        if !AiSession.vision-usable && (AiSession.input-mode == 0 || AiSession.input-mode == 2) : Rectangle {
+            border-radius: Metrics.radius;
+            background: Palette.warning-bg;
+            HorizontalLayout {
+                padding: Metrics.related;
+                spacing: Metrics.compact;
+                Text {
+                    text: L10n.zh
+                        ? "当前模型不支持看图，不会暗中丢图。"
+                        : "Model lacks vision; image will not be dropped silently.";
+                    font-size: TypeScale.caption;
+                    color: Palette.warning;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                }
+                GhostButton {
+                    label: L10n.zh ? "改仅数据" : "Use data";
+                    clicked => {
+                        AiSession.input-mode = AiSession.input-mode == 2 ? 3 : 1;
+                        AiSession.mode-changed();
+                    }
+                }
+            }
+        }
+        if AiSession.enable-refine-review && AiSession.input-mode < 2 : Text {
+            text: L10n.zh
+                ? "自由调色可分阶段出稿、盲审。复核额外请求 1–4 次，可能收费。"
+                : "Auto grade can use blind review. Refine adds 1–4 requests and may cost extra.";
+            font-size: TypeScale.caption;
+            color: Palette.muted;
+            wrap: word-wrap;
+        }
+        if AiSession.outbound-open && AiSession.outbound-summary != "" : Rectangle {
+            border-radius: Metrics.radius;
+            background: Palette.bar;
+            VerticalLayout {
+                padding: Metrics.related;
+                Text {
+                    text: AiSession.outbound-summary;
+                    font-size: TypeScale.caption;
+                    color: Palette.body;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}

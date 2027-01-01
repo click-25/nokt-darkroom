@@ -1,0 +1,476 @@
+import { Palette, TypeScale, Metrics } from "theme.slint";
+import { L10n } from "l10n.slint";
+import { HoverTooltip, HoverHint } from "tooltip.slint";
+
+export component UiLabel inherits Text {
+    font-size: L10n.zh ? TypeScale.body : TypeScale.control;
+    vertical-alignment: center;
+}
+
+// Quiet read-only status line for the right rail: resolution, position and
+// colour pipeline live together at the bottom of the console in both modes.
+export component RailStatus inherits Text {
+    in property <string> resolution-text;
+    in property <int> index: -1;
+    in property <int> count;
+    in property <string> monitor-name;
+    font-size: TypeScale.micro;
+    color: Palette.subtle;
+    vertical-alignment: center;
+    overflow: elide;
+    text: (root.resolution-text == "" ? "" : root.resolution-text + "   ·   ")
+        + (root.index >= 0 && root.count > 0 ? (root.index + 1) + " / " + root.count + "   ·   " : "")
+        + (root.monitor-name == "" ? "sRGB   /   16-bit" : "ICC   /   16-bit");
+}
+
+export component Tool inherits Rectangle {
+    in property <image> glyph;
+    in property <string> label;
+    in property <string> shortcut;
+    in property <bool> at-right-edge;
+    in property <bool> enabled: true;
+    in property <bool> active;
+    in property <bool> overlay;
+    in property <bool> show-tooltip: true;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.shortcut != "" ? root.label + " (" + root.shortcut + ")" : root.label;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    width: Metrics.tool;
+    height: Metrics.tool;
+    border-radius: root.overlay ? self.width / 2 : Metrics.radius;
+    background: root.overlay ? (root.enabled && touch.pressed ? Palette.glass-pressed :
+            root.enabled && touch.has-hover ? Palette.glass-hover : Palette.glass) :
+        (!root.enabled ? transparent :
+            touch.pressed ? Palette.pressed : touch.has-hover ? Palette.hover : transparent);
+    Image {
+        width: root.overlay ? 15px : 17px;
+        height: root.overlay ? 15px : 17px;
+        source: root.glyph;
+        colorize: !root.enabled ? Palette.disabled :
+            root.active ? (root.overlay ? Palette.glass-accent : Palette.accent) :
+            root.overlay ? (touch.has-hover ? Palette.glass-ink-hover : Palette.glass-ink) :
+            touch.has-hover ? Palette.ink : Palette.icon;
+    }
+    touch := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            HoverTooltip.hide();
+            if root.enabled { root.clicked(); }
+        }
+    }
+    HoverHint {
+        active: root.show-tooltip && touch.has-hover && !touch.pressed;
+        label: root.label;
+        shortcut: root.shortcut;
+        anchor-x: root.absolute-position.x;
+        anchor-y: root.absolute-position.y;
+        anchor-w: root.width;
+        anchor-h: root.height;
+    }
+}
+
+export component ModeButton inherits Rectangle {
+    in property <string> label;
+    in property <string> tooltip;
+    in property <string> shortcut;
+    in property <bool> active;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: !root.active && root.shortcut != "" ? root.label + " (" + root.shortcut + ")" : root.label;
+    accessible-checkable: true;
+    accessible-checked: root.active;
+    accessible-action-default => { root.clicked(); }
+    min-width: L10n.zh ? 46px : 58px;
+    border-radius: Metrics.radius;
+    background: root.active ? Palette.surface : touch.pressed ? Palette.pressed : transparent;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: root.active || touch.has-hover ? Palette.ink : Palette.muted;
+            font-size: TypeScale.caption;
+            font-weight: root.active ? 600 : 400;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            HoverTooltip.hide();
+            root.clicked();
+        }
+    }
+    HoverHint {
+        active: !root.active && touch.has-hover && !touch.pressed && (root.tooltip != "" || root.shortcut != "");
+        label: root.tooltip != "" ? root.tooltip : root.label;
+        shortcut: root.shortcut;
+        anchor-x: root.absolute-position.x;
+        anchor-y: root.absolute-position.y;
+        anchor-w: root.width;
+        anchor-h: root.height;
+    }
+}
+
+export component ActionButton inherits Rectangle {
+    in property <string> label;
+    in property <string> shortcut;
+    in property <bool> enabled: true;
+    out property <bool> hovered: ta.has-hover;
+    out property <bool> pressed: ta.pressed;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.shortcut != "" ? root.label + " (" + root.shortcut + ")" : root.label;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+
+    @children
+    ta := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            HoverTooltip.hide();
+            if root.enabled { root.clicked(); }
+        }
+    }
+}
+
+export component GhostButton inherits ActionButton {
+    in property <string> tooltip;
+    in property <bool> active: false;
+    in property <bool> primary;
+    in property <bool> overlay;
+    in property <bool> soft;
+    in property <bool> dense;
+    in property <bool> accent-only;
+    in property <bool> elide: false;
+    height: Metrics.button;
+    min-width: root.overlay || root.dense || root.elide ? 0px : 44px;
+    clip: root.elide;
+    border-radius: root.overlay ? self.width / 2 : Metrics.radius;
+    border-width: !root.overlay && root.soft && !root.enabled ? 1px : 0px;
+    border-color: Palette.divider;
+    background: root.overlay ? (root.enabled && root.pressed ? Palette.glass-pressed :
+            root.enabled && (root.hovered || root.active) ? Palette.glass-hover : Palette.glass) :
+        (!root.enabled ? transparent :
+            root.primary ? (root.pressed ? Palette.body : root.hovered ? Palette.strong : Palette.ink) :
+            root.pressed ? Palette.pressed : root.active && !root.accent-only ? Palette.selected :
+            root.hovered ? Palette.hover : root.soft ? Palette.well : transparent);
+
+    HorizontalLayout {
+        padding-left: root.overlay ? 0px : root.dense ? 7px : 9px;
+        padding-right: root.overlay ? 0px : root.dense ? 7px : 9px;
+        alignment: root.elide ? stretch : center;
+        Text {
+            horizontal-stretch: root.elide ? 1 : 0;
+            text: root.label;
+            font-size: root.overlay || root.dense ? TypeScale.caption : TypeScale.control;
+            font-weight: root.active || root.primary ? 600 : 400;
+            color: !root.enabled ? Palette.disabled :
+                root.overlay ? (root.active ? Palette.glass-accent :
+                    root.hovered ? Palette.glass-ink-hover : Palette.glass-ink) :
+                root.primary ? Palette.bar :
+                root.active ? Palette.accent-text :
+                root.hovered ? Palette.ink : Palette.body;
+            horizontal-alignment: root.elide ? left : center;
+            vertical-alignment: center;
+            overflow: root.elide ? TextOverflow.elide : TextOverflow.clip;
+        }
+    }
+
+    HoverHint {
+        active: root.hovered && !root.pressed && (root.tooltip != "" || root.shortcut != "");
+        label: root.tooltip != "" ? root.tooltip : root.label;
+        shortcut: root.shortcut;
+        anchor-x: root.absolute-position.x;
+        anchor-y: root.absolute-position.y;
+        anchor-w: root.width;
+        anchor-h: root.height;
+    }
+}
+
+export component TabButton inherits Rectangle {
+    in property <bool> enabled: true;
+    in property <bool> segment;
+    in property <bool> quiet;
+    in property <bool> modified;
+    in property <bool> narrow;
+    in property <string> label;
+    in property <string> tooltip;
+    in property <string> shortcut;
+    in property <bool> selected: false;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.shortcut != "" ? root.label + " (" + root.shortcut + ")" : root.label;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+
+    private property <bool> underline: !root.segment && !root.quiet;
+    height: root.quiet ? Metrics.button : Metrics.tab;
+    min-width: root.narrow ? max(lbl.preferred-width + 4px, 24px) : 0px;
+    preferred-width: root.narrow && root.underline ? max(lbl.preferred-width + 4px, 24px) : 0px;
+    horizontal-stretch: root.narrow && root.underline ? 0 : 1;
+    border-radius: root.underline ? 0px : Metrics.radius;
+    background: !root.enabled ? transparent :
+        root.underline ? transparent :
+        root.quiet ? (root.selected ? Palette.surface :
+            (ta.pressed ? Palette.pressed : ta.has-hover ? Palette.hover : transparent)) :
+        ta.pressed ? Palette.pressed :
+        root.segment && root.selected ? Palette.selected : ta.has-hover ? Palette.hover : transparent;
+
+    lbl := UiLabel {
+        width: 100%;
+        height: 100%;
+        text: root.label;
+        horizontal-alignment: center;
+        font-size: root.quiet ? TypeScale.caption :
+            (root.narrow && !L10n.zh ? TypeScale.caption :
+            (root.narrow || root.segment || !L10n.zh ? TypeScale.control : TypeScale.body));
+        font-weight: root.selected ? 600 : 400;
+        color: !root.enabled ? Palette.disabled :
+            root.selected ? (root.segment ? Palette.accent-text : Palette.ink) :
+            ta.has-hover ? Palette.ink : Palette.muted;
+    }
+    if root.modified : Rectangle {
+        x: root.underline ? parent.width - 3px : parent.width - 7px;
+        y: root.underline ? 3px : 4px;
+        width: 4px;
+        height: 4px;
+        border-radius: 2px;
+        background: root.underline ? Palette.accent : Palette.accent-text;
+    }
+    if root.selected && root.underline : Rectangle {
+        x: 0px;
+        width: parent.width;
+        height: 2px;
+        y: parent.height - self.height;
+        border-radius: 1px;
+        background: Palette.accent;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            HoverTooltip.hide();
+            if root.enabled { root.clicked(); }
+        }
+    }
+    HoverHint {
+        active: ta.has-hover && !ta.pressed && (root.tooltip != "" || root.shortcut != "");
+        label: root.tooltip != "" ? root.tooltip : root.label;
+        shortcut: root.shortcut;
+        anchor-x: root.absolute-position.x;
+        anchor-y: root.absolute-position.y;
+        anchor-w: root.width;
+        anchor-h: root.height;
+    }
+}
+
+export component SectionTitle inherits UiLabel {
+    font-size: L10n.zh ? TypeScale.control : TypeScale.caption;
+    font-weight: 600;
+    color: Palette.ink;
+}
+
+export component SectionHeader inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> action-label: "";
+    in property <bool> action-enabled: true;
+    callback action-clicked();
+
+    alignment: space-between;
+    height: 22px;
+
+    SectionTitle {
+        text: root.title;
+        letter-spacing: L10n.zh ? 0px : 0.6px;
+    }
+
+    if root.action-label != "" : Rectangle {
+        accessible-role: button;
+        accessible-label: root.action-label;
+        accessible-action-default => { if root.action-enabled { root.action-clicked(); } }
+        height: 20px;
+        border-radius: Metrics.radius;
+        background: act-ta.pressed ? Palette.pressed : act-ta.has-hover && root.action-enabled ? Palette.hover : transparent;
+
+        HorizontalLayout {
+            padding-left: 6px;
+            padding-right: 6px;
+            Text {
+                text: root.action-label;
+                font-size: TypeScale.caption;
+                color: root.action-enabled ? Palette.muted : Palette.disabled;
+                vertical-alignment: center;
+            }
+        }
+
+        act-ta := TouchArea {
+            enabled: root.action-enabled;
+            mouse-cursor: root.action-enabled ? pointer : default;
+            clicked => { root.action-clicked(); }
+        }
+    }
+}
+
+export component HslSwatch inherits Rectangle {
+    in property <color> swatch-color;
+    in property <string> label;
+    in property <bool> selected: false;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+
+    height: Metrics.tool;
+    horizontal-stretch: 1;
+    border-radius: Metrics.radius;
+    background: root.selected ? Palette.selected : (ta.has-hover ? Palette.hover : Palette.panel);
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 2px;
+
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 9px;
+                height: 9px;
+                border-radius: 4.5px;
+                background: root.swatch-color;
+            }
+        }
+        Text {
+            text: root.label;
+            font-size: TypeScale.caption;
+            color: root.selected ? Palette.ink : Palette.muted;
+            horizontal-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component DarkroomTextField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> password: false;
+    out property <bool> has-focus: input.has-focus;
+    callback edited(string);
+    callback accepted();
+    callback focus-changed(bool);
+    callback escape-pressed();
+
+    public function focus-input() {
+        if root.enabled {
+            input.focus();
+        }
+    }
+
+    height: Metrics.tab;
+    min-width: 0px;
+    border-radius: Metrics.radius;
+    background: root.enabled ? Palette.input-bg : Palette.bar;
+    border-width: 1px;
+    border-color: input.has-focus ? Palette.focus-ring : Palette.input-border;
+    clip: true;
+
+    if root.text == "" && root.placeholder != "" : Text {
+        x: Metrics.gap;
+        width: parent.width - 2 * Metrics.gap;
+        height: parent.height;
+        text: root.placeholder;
+        font-size: TypeScale.control;
+        color: Palette.disabled;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    scope := FocusScope {
+        enabled: root.enabled;
+        width: 100%;
+        height: 100%;
+        key-pressed(ev) => {
+            if ev.text == Key.Escape {
+                input.clear-focus();
+                root.escape-pressed();
+                return accept;
+            }
+            return reject;
+        }
+        input := TextInput {
+            x: Metrics.gap;
+            width: parent.width - 2 * Metrics.gap;
+            height: parent.height;
+            text <=> root.text;
+            enabled: root.enabled;
+            read-only: !root.enabled;
+            single-line: true;
+            input-type: root.password ? InputType.password : InputType.text;
+            font-size: TypeScale.control;
+            color: root.enabled ? Palette.ink : Palette.disabled;
+            selection-background-color: Palette.selected;
+            selection-foreground-color: Palette.strong;
+            vertical-alignment: center;
+            accessible-role: text-input;
+            accessible-label: root.label != "" ? root.label : root.placeholder;
+            edited => { root.edited(self.text); }
+            accepted => { if root.enabled { root.accepted(); } }
+            changed has-focus => { root.focus-changed(self.has-focus); }
+        }
+    }
+}
+
+export component TogglePill inherits Rectangle {
+    in property <string> label;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled();
+    accessible-role: checkbox;
+    accessible-label: root.label;
+    accessible-checked: root.checked;
+    accessible-action-default => { if root.enabled { root.toggled(); } }
+
+    height: Metrics.button;
+    border-radius: Metrics.radius;
+    border-width: 1px;
+    border-color: !root.enabled ? Palette.divider :
+        root.checked ? Palette.accent : Palette.input-border;
+    background: !root.enabled ? transparent :
+        ta.pressed ? Palette.pressed :
+        root.checked ? Palette.selected :
+        ta.has-hover ? Palette.hover : Palette.input-bg;
+
+    HorizontalLayout {
+        padding-left: Metrics.gap;
+        padding-right: Metrics.gap;
+        spacing: Metrics.compact;
+        alignment: center;
+        Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: 7px;
+            height: 7px;
+            border-radius: 3.5px;
+            background: !root.enabled ? Palette.disabled :
+                root.checked ? Palette.accent : Palette.tick;
+        }
+        Text {
+            text: root.label;
+            font-size: TypeScale.caption;
+            font-weight: root.checked ? 600 : 400;
+            color: !root.enabled ? Palette.disabled :
+                root.checked ? Palette.ink : Palette.body;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.toggled(); }
+    }
+}

@@ -1,0 +1,280 @@
+import { Palette, TypeScale, Metrics } from "theme.slint";
+import { L10n } from "l10n.slint";
+import { GhostButton } from "controls.slint";
+import { LocalModels, LocalModelFileRow } from "ai-models.slint";
+
+component ModelFileList inherits VerticalLayout {
+    in property <[LocalModelFileRow]> files;
+    spacing: 4px;
+    for row in root.files : HorizontalLayout {
+        spacing: Metrics.gap;
+        Text {
+            text: row.name;
+            font-size: TypeScale.caption;
+            color: Palette.body;
+            vertical-alignment: center;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: row.detail;
+            font-size: TypeScale.caption;
+            color: Palette.muted;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        Text {
+            text: row.status-label;
+            font-size: TypeScale.caption;
+            font-weight: 600;
+            color: row.state-kind == 2 ? Palette.success
+                : row.state-kind == 3 ? Palette.error
+                : row.state-kind == 1 ? Palette.body : Palette.warning;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component SettingsModelsPage inherits VerticalLayout {
+    vertical-stretch: 1;
+    min-height: 0px;
+    spacing: Metrics.gap;
+
+    Flickable {
+        vertical-stretch: 1;
+        min-height: 0px;
+        preferred-height: 0px;
+        mouse-drag-pan-enabled: false;
+        content-width: self.width;
+        content-height: max(self.height, body.preferred-height);
+
+        body := VerticalLayout {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            padding-right: 6px;
+            alignment: start;
+            spacing: Metrics.group;
+
+            // 1. Offline vs Online & Outbound Data Transparency
+            Rectangle {
+                border-radius: Metrics.radius;
+                background: Palette.bar;
+                VerticalLayout {
+                    padding: Metrics.gap;
+                    spacing: Metrics.related;
+                    Text {
+                        text: L10n.zh ? "联网范围与照片隐私边界" : "NETWORK & PHOTO PRIVACY BOUNDARIES";
+                        font-size: TypeScale.caption;
+                        font-weight: 700;
+                        letter-spacing: 0.3px;
+                        color: Palette.muted;
+                    }
+                    Text {
+                        text: L10n.zh
+                            ? "• 100% 本地离线（零联网）：主体/天空/背景语义选区、全部暗房与导出功能。\n• 按需联网（仅 AI 对话连接远程服务时）：仅发送缩放后 JPEG 预览（512–1024px，默认 768px）、亮度/色调统计与你的指令；曝光 EXIF（ISO/快门/光圈/焦距）默认关闭；绝不发送原片 RAW、全分辨率图像、GPS 坐标、机身序列号或本地路径。连接本机 Ollama / LM Studio 时仅走 127.0.0.1 回环。"
+                            : "• 100% Offline (zero network): Subject/Sky/Background selection, and all darkroom/export tools.\n• Online only when you send to a remote LLM in AI Assistant: sends only a resized JPEG preview (512–1024px, default 768px), tone statistics, and your prompt. Exposure EXIF (ISO/shutter/aperture/focal length) is off by default. Never sends RAW originals, full-res images, GPS, serial numbers, or local paths. Local Ollama / LM Studio uses loopback only.";
+                        font-size: TypeScale.caption;
+                        wrap: word-wrap;
+                        color: Palette.body;
+                    }
+                }
+            }
+
+            // 2. ONNX Runtime installation & path guide
+            Rectangle {
+                border-radius: Metrics.radius;
+                background: Palette.bar;
+                VerticalLayout {
+                    padding: Metrics.gap;
+                    spacing: Metrics.related;
+                    HorizontalLayout {
+                        alignment: space-between;
+                        spacing: Metrics.gap;
+                        Text {
+                            text: "ONNX Runtime (API 24+ · MIT)";
+                            font-size: TypeScale.control;
+                            font-weight: 600;
+                            color: Palette.ink;
+                        }
+                        Text {
+                            text: LocalModels.ort-badge;
+                            font-size: TypeScale.caption;
+                            font-weight: 600;
+                            color: LocalModels.ort-ready ? Palette.success : Palette.warning;
+                        }
+                    }
+                    Text {
+                        text: LocalModels.ort-path != ""
+                            ? (L10n.zh ? "当前路径：" : "Active path: ") + LocalModels.ort-path
+                            : (L10n.zh
+                                ? "未检测到 " + LocalModels.ort-filename + "。请从 Microsoft ONNX Runtime 官方 Releases 下载与当前架构匹配的 API 24+ 版本，放入模型目录或点击下方“选择运行库文件…”。"
+                                : "Missing " + LocalModels.ort-filename + ". Download an architecture-matching API 24+ build from Microsoft ONNX Runtime Releases, place it in your models folder, or pick the library below.");
+                        font-size: TypeScale.caption;
+                        wrap: word-wrap;
+                        color: LocalModels.ort-ready ? Palette.muted : Palette.warning;
+                    }
+                    if LocalModels.ort-restart-required : Text {
+                        text: L10n.zh
+                            ? "提示：ONNX Runtime 已在当前进程加载，重启 Nokt 后将切换到新选择的运行库。"
+                            : "Note: ONNX Runtime is already loaded in this process. Restart Nokt to apply the new library.";
+                        font-size: TypeScale.caption;
+                        wrap: word-wrap;
+                        color: Palette.warning;
+                    }
+                    HorizontalLayout {
+                        spacing: Metrics.compact;
+                        GhostButton {
+                            label: L10n.zh ? "选择运行库文件…" : "Choose Library…";
+                            enabled: !LocalModels.busy;
+                            clicked => { LocalModels.choose-ort-file(); }
+                        }
+                        GhostButton {
+                            label: L10n.zh ? "恢复默认探测" : "Reset Default";
+                            enabled: !LocalModels.busy;
+                            clicked => { LocalModels.reset-ort-path(); }
+                        }
+                    }
+                }
+            }
+
+            // 3. Nokt Grade v0.8 MAX model pack
+            if LocalModels.grade-visible : Rectangle {
+                border-radius: Metrics.radius;
+                background: Palette.bar;
+                VerticalLayout {
+                    padding: Metrics.gap;
+                    spacing: Metrics.related;
+                    HorizontalLayout {
+                        alignment: space-between;
+                        spacing: Metrics.gap;
+                        Text {
+                            text: L10n.zh ? "Nokt Grade · 本机研究模型" : "Nokt Grade · Local research model";
+                            font-size: TypeScale.control;
+                            font-weight: 600;
+                            color: Palette.ink;
+                        }
+                        Text {
+                            text: LocalModels.grade-badge;
+                            font-size: TypeScale.caption;
+                            font-weight: 600;
+                            color: LocalModels.grade-has-error ? Palette.error
+                                : LocalModels.grade-ready ? Palette.success : Palette.warning;
+                        }
+                    }
+                    Text {
+                        text: (L10n.zh ? "目录：" : "Folder: ") + LocalModels.grade-dir;
+                        font-size: TypeScale.caption;
+                        wrap: word-wrap;
+                        color: Palette.muted;
+                    }
+                    ModelFileList { files: LocalModels.grade-files; }
+                    HorizontalLayout {
+                        spacing: Metrics.compact;
+                        GhostButton {
+                            label: L10n.zh ? "选择目录…" : "Choose Folder…";
+                            enabled: !LocalModels.busy;
+                            clicked => { LocalModels.choose-grade-dir(); }
+                        }
+                        GhostButton {
+                            label: L10n.zh ? "安装模型文件…" : "Install Files…";
+                            enabled: !LocalModels.busy;
+                            clicked => { LocalModels.install-grade-files(); }
+                        }
+                        GhostButton {
+                            label: L10n.zh ? "恢复默认" : "Reset";
+                            enabled: !LocalModels.busy;
+                            clicked => { LocalModels.reset-grade-dir(); }
+                        }
+                    }
+                }
+            }
+
+            // 4. Semantic Selection pack (U2-Netp & SkySeg)
+            Rectangle {
+                border-radius: Metrics.radius;
+                background: Palette.bar;
+                VerticalLayout {
+                    padding: Metrics.gap;
+                    spacing: Metrics.related;
+                    HorizontalLayout {
+                        alignment: space-between;
+                        spacing: Metrics.gap;
+                        Text {
+                            text: L10n.zh ? "语义选区 · U²-Netp / SkySeg (Apache-2.0 / MIT)" : "Semantic Masks · U²-Netp / SkySeg (Apache-2.0 / MIT)";
+                            font-size: TypeScale.control;
+                            font-weight: 600;
+                            color: Palette.ink;
+                        }
+                        Text {
+                            text: LocalModels.semantic-badge;
+                            font-size: TypeScale.caption;
+                            font-weight: 600;
+                            color: LocalModels.semantic-has-error ? Palette.error
+                                : LocalModels.semantic-ready ? Palette.success : Palette.warning;
+                        }
+                    }
+                    Text {
+                        text: (L10n.zh ? "目录：" : "Folder: ") + LocalModels.semantic-dir;
+                        font-size: TypeScale.caption;
+                        wrap: word-wrap;
+                        color: Palette.muted;
+                    }
+                    ModelFileList { files: LocalModels.semantic-files; }
+                    HorizontalLayout {
+                        spacing: Metrics.compact;
+                        GhostButton {
+                            label: L10n.zh ? "选择目录…" : "Choose Folder…";
+                            enabled: !LocalModels.busy;
+                            clicked => { LocalModels.choose-semantic-dir(); }
+                        }
+                        GhostButton {
+                            label: L10n.zh ? "安装模型文件…" : "Install Files…";
+                            enabled: !LocalModels.busy;
+                            clicked => { LocalModels.install-semantic-files(); }
+                        }
+                        GhostButton {
+                            label: L10n.zh ? "恢复默认" : "Reset";
+                            enabled: !LocalModels.busy;
+                            clicked => { LocalModels.reset-semantic-dir(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle { height: 1px; background: Palette.divider; }
+
+    HorizontalLayout {
+        spacing: Metrics.compact;
+        Text {
+            horizontal-stretch: 1;
+            text: LocalModels.busy
+                ? (L10n.zh ? "后台扫描与校验中…" : "Scanning & verifying…")
+                : LocalModels.status-text;
+            font-size: TypeScale.caption;
+            color: LocalModels.status-is-error ? Palette.error : Palette.success;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        GhostButton {
+            label: L10n.zh ? "重载引擎" : "Reload Engine";
+            enabled: !LocalModels.busy;
+            clicked => { LocalModels.reload-engines(false); }
+        }
+        GhostButton {
+            label: LocalModels.cpu-fallback-active
+                ? (L10n.zh ? "CPU 安全模式" : "CPU Fallback On")
+                : (L10n.zh ? "CPU 安全恢复" : "CPU Recovery");
+            active: LocalModels.cpu-fallback-active;
+            enabled: !LocalModels.busy;
+            clicked => { LocalModels.reload-engines(true); }
+        }
+        GhostButton {
+            primary: true;
+            label: L10n.zh ? "完整性校验" : "Verify SHA-256";
+            enabled: !LocalModels.busy;
+            clicked => { LocalModels.verify-integrity(); }
+        }
+    }
+}

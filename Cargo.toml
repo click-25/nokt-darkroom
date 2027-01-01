@@ -1,0 +1,110 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/nokt-types",
+    "crates/nokt-color",
+    "crates/nokt-raw",
+    "crates/nokt-ai",
+    "crates/nokt-gpu",
+    "crates/nokt-state",
+    "crates/nokt-app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+authors = ["Nokt Contributors"]
+repository = "https://github.com/click-25/nokt-darkroom"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+
+[workspace.dependencies]
+# Internal 6-layer workspace crates (strict unidirectional L0 -> L5)
+nokt-types = { path = "crates/nokt-types" }
+nokt-color = { path = "crates/nokt-color" }
+nokt-raw = { path = "crates/nokt-raw" }
+nokt-ai = { path = "crates/nokt-ai" }
+nokt-gpu = { path = "crates/nokt-gpu" }
+nokt-state = { path = "crates/nokt-state" }
+
+# Serialization & Error handling
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+
+# Numeric & Memory layout
+bytemuck = { version = "1.25", features = ["derive"] }
+half = { version = "2.7", features = ["bytemuck"] }
+
+# Image / RAW / EXIF / Atomic IO
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "tiff", "webp"] }
+rawler = { version = "0.8", default-features = false }
+kamadak-exif = "0.6"
+tempfile = "3.27"
+
+# GPU (pinned to wgpu 30 to match slint 1.19 unstable-wgpu-30)
+wgpu = "30.0"
+pollster = "1.0"
+
+# AI transport, TLS, local ONNX inference, and credential backend (L2 nokt-ai only)
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rustls-platform-verifier = "0.7"
+base64 = "0.22"
+url = "2.5"
+ort = { version = "2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-24"] }
+
+# State / Cache / Observability
+lru = "0.19"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
+
+# UI (strictly restricted to L5 nokt-app)
+rfd = "0.18"
+slint = { version = "1.19", default-features = false, features = [
+    "std",
+    "backend-winit",
+    "renderer-femtovg-wgpu",
+    "unstable-winit-030",
+    "unstable-wgpu-30",
+    "accessibility",
+    "compat-1-2",
+] }
+slint-build = "1.19"
+
+# Optimize pixel-crunching RAW & image decoding crates even in dev builds so real 20–45MP
+# NEF files decode in hundreds of milliseconds instead of tens of seconds during development.
+[profile.dev.package.rawler]
+opt-level = 3
+
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.half]
+opt-level = 3
+
+# Check multi-hundred-MiB model bundles without long debug-build startup delays.
+[profile.dev.package.nokt-ai]
+opt-level = 2
+
+[profile.dev.package.nokt-raw]
+opt-level = 3
+
+[profile.dev.package.nokt-color]
+opt-level = 3
+
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+
+[profile.dev.package.zune-core]
+opt-level = 3

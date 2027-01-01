@@ -1,0 +1,167 @@
+import { Palette, TypeScale, Metrics } from "theme.slint";
+import { L10n } from "l10n.slint";
+import { GhostButton, SectionHeader } from "controls.slint";
+import { ExportConfig } from "export-models.slint";
+import { ExportFormBody } from "export-form.slint";
+import { HoverTooltip } from "tooltip.slint";
+
+export component ExportOverlay inherits Rectangle {
+    in-out property <bool> export-menu;
+    in property <int> targets;
+    in property <int> visible-count;
+    in property <bool> ai-proposal-active;
+    private property <int> scope: root.targets > 0 ? 1 : 0;
+    callback closed();
+
+    function dismiss() {
+        root.export-menu = false;
+        root.closed();
+    }
+
+    init => {
+        modal-scope.focus();
+    }
+
+    width: 100%;
+    height: 100%;
+    z: 8;
+    background: Palette.scrim;
+
+    modal-scope := FocusScope {
+        width: 100%;
+        height: 100%;
+        key-pressed(ev) => {
+            if ev.text == Key.Escape {
+                root.dismiss();
+                return accept;
+            }
+            return accept;
+        }
+
+        TouchArea { clicked => { root.dismiss(); } }
+
+        Rectangle {
+            width: min(parent.width - 48px, 556px);
+            height: min(parent.height - 48px, 584px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: Metrics.dialog-radius;
+            background: Palette.panel;
+
+            TouchArea {}
+
+            VerticalLayout {
+                padding: Metrics.inset;
+                spacing: Metrics.row-gap;
+
+                SectionHeader {
+                    title: L10n.zh ? "导出照片" : "Export Photos";
+                    action-label: L10n.btn-close;
+                    action-clicked => { root.dismiss(); }
+                }
+
+                HorizontalLayout {
+                    spacing: Metrics.related;
+                    for name[idx] in [
+                        L10n.zh ? "当前照片" : "Current",
+                        (L10n.zh ? "多选目标 " : "Targets ") + root.targets,
+                        (L10n.zh ? "筛选结果 " : "Filtered ") + root.visible-count
+                    ] : GhostButton {
+                        horizontal-stretch: 1;
+                        label: name;
+                        enabled: idx == 0 || (idx == 1 ? root.targets > 0 : root.visible-count > 0);
+                        active: root.scope == idx;
+                        clicked => { root.scope = idx; }
+                    }
+                }
+
+                Flickable {
+                    vertical-stretch: 1;
+                    min-height: 0px;
+                    preferred-height: 0px;
+                    mouse-drag-pan-enabled: false;
+                    content-width: self.width;
+                    content-height: max(self.height, body.preferred-height);
+                    changed viewport-y => { HoverTooltip.hide(); }
+
+                    body := ExportFormBody {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        scope: root.scope;
+                        ai-proposal-active: root.ai-proposal-active;
+                        restore-modal-focus => { modal-scope.focus(); }
+                    }
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Palette.divider;
+                }
+
+                HorizontalLayout {
+                    spacing: Metrics.gap;
+                    cross-axis-alignment: center;
+                    Text {
+                        horizontal-stretch: 1;
+                        text: ExportConfig.status-text != ""
+                            ? ExportConfig.status-text
+                            : ExportConfig.summary-text;
+                        font-size: TypeScale.caption;
+                        color: ExportConfig.status-text != ""
+                            ? (ExportConfig.status-is-error ? Palette.error : Palette.success)
+                            : Palette.muted;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                    GhostButton {
+                        primary: true;
+                        height: Metrics.tab;
+                        min-width: 104px;
+                        label: L10n.zh ? "开始导出…" : "Export…";
+                        clicked => {
+                            let chosen = root.scope;
+                            root.dismiss();
+                            ExportConfig.start-export(chosen);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component ExportProgress inherits Rectangle {
+    in property <string> status;
+    private property <int> elapsed;
+    changed status => { root.elapsed = 0; }
+    Timer {
+        interval: 1s;
+        running: true;
+        triggered => { root.elapsed += 1; }
+    }
+    z: 3;
+    height: Metrics.tool;
+
+    background: Palette.bar;
+    border-radius: Metrics.radius;
+    HorizontalLayout {
+        padding-left: Metrics.related;
+        padding-right: Metrics.related;
+        spacing: Metrics.row-gap;
+        Text {
+            text: root.status;
+            horizontal-stretch: 1;
+            overflow: elide;
+            color: Palette.ink;
+            vertical-alignment: center;
+            font-size: TypeScale.control;
+        }
+        Text {
+            text: root.elapsed + " s";
+            color: Palette.muted;
+            vertical-alignment: center;
+            font-size: TypeScale.caption;
+        }
+    }
+}

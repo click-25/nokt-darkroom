@@ -1,0 +1,66 @@
+// Live keyboard shortcut display labels and Settings editor bindings (L5 thin model).
+
+export struct ShortcutRow {
+    id: string,
+    category: string,
+    show-category: bool,
+    label: string,
+    binding: string,
+    customized: bool,
+}
+
+export global Shortcuts {
+    // Live formatted keycap labels bound to action buttons and hover tooltips.
+    in property <string> open-file: "Ctrl+O";
+    in property <string> open-folder: "Ctrl+Shift+O";
+    in property <string> save-sidecar: "Ctrl+S";
+    in property <string> export: "Ctrl+E";
+    in property <string> open-settings: "Ctrl+,";
+    in property <string> undo: "Ctrl+Z";
+    in property <string> redo: "Ctrl+Shift+Z";
+    in property <string> reset-all: "Ctrl+Shift+R";
+    in property <string> copy-grade: "Ctrl+C";
+    in property <string> paste-grade: "Ctrl+V";
+    in property <string> toggle-library: "G";
+    in property <string> prev-photo: "←";
+    in property <string> next-photo: "→";
+    in property <string> toggle-before: "\\";
+    in property <string> toggle-split: "Y";
+    in property <string> toggle-actual-zoom: "Z";
+    in property <string> toggle-focus-view: "Tab";
+    in property <string> toggle-filmstrip: "F";
+    in property <string> toggle-inspector: "I";
+    in property <string> toggle-clipping: "J";
+    in property <string> toggle-crop: "C";
+    in property <string> toggle-wb-dropper: "W";
+    in property <string> open-masks: "M";
+    in property <string> toggle-mask-overlay: "O";
+    in property <string> brush-size-decrease: "[";
+    in property <string> brush-size-increase: "]";
+    in property <string> rate-clear: "0";
+    in property <string> rate-1: "1";
+    in property <string> rate-2: "2";
+    in property <string> rate-3: "3";
+    in property <string> rate-4: "4";
+    in property <string> rate-5: "5";
+    in property <string> toggle-favorite: "P";
+    in property <string> toggle-rejected: "X";
+
+    // Settings -> Shortcuts editor model & recording state.
+    in property <[ShortcutRow]> rows;
+    in property <bool> has-custom: false;
+    in-out property <string> recording-id: "";
+    in property <string> status-text: "";
+    in property <bool> status-is-error: false;
+    in property <string> config-path: "";
+
+    callback start-recording(string);
+    callback cancel-recording();
+    // (text, ctrl, meta, shift, alt) -> true if handled
+    callback capture-key(string, bool, bool, bool, bool) -> bool;
+    callback clear-binding(string);
+    callback reset-binding(string);
+    callback reset-all-bindings();
+    // (text, ctrl, meta, shift, alt) -> ShortcutAction id or ""
+    callback resolve-key(string, bool, bool, bool, bool) -> string;
+}

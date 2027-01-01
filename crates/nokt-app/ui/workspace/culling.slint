@@ -1,0 +1,245 @@
+import { L10n } from "../l10n.slint";
+import { Palette, Metrics, TypeScale } from "../theme.slint";
+import { TabButton } from "../controls.slint";
+
+import { GridSection } from "../models.slint";
+
+export global Culling {
+    in property <bool> by-grade;
+    in property <int> matched-count;
+    in property <[GridSection]> sections;
+    in property <int> grade-revision;
+    callback group-photos(bool);
+    callback toggle-section(int);
+    callback regrouped();
+    changed grade-revision => { if self.by-grade { self.regrouped(); } }
+    in property <int> min-rating;
+    in property <int> flag;
+    in property <int> format;
+    in property <bool> collapsed;
+    in property <int> order;
+    in property <bool> descending;
+    in property <int> color-label;
+    in property <int> label-filter;
+    in property <string> camera;
+    in property <string> lens;
+    in property <[string]> cameras;
+    in property <[string]> lenses;
+    in property <bool> indexing;
+    in property <int> rejects;
+    in property <[string]> paths;
+    in property <bool> moving;
+    in property <bool> ready;
+    in property <int> pin: -1;
+    in property <image> reference;
+    in property <string> pinned-title;
+    in property <string> candidate-title;
+    in property <bool> can-compare;
+    // 1: view options, 2: camera, 3: lens, 4: review rejected files.
+    in-out property <int> modal: 0;
+    out property <[string]> ratings: [L10n.zh ? "全部" : "All", "1★+", "2★+", "3★+", "4★+", "5★"];
+    out property <[string]> flags: [
+        L10n.zh ? "全部" : "All",
+        L10n.zh ? "收藏" : "Favorites",
+        L10n.zh ? "废片" : "Rejected",
+        L10n.zh ? "隐藏废片" : "Keepers"
+    ];
+    out property <[string]> formats: [L10n.zh ? "全部" : "All", "RAW", "JPG"];
+    out property <string> graded-label: L10n.zh ? "已调色" : "Graded";
+    out property <string> ungraded-label: L10n.zh ? "未调色" : "Ungraded";
+    out property <int> more-count: (self.format != 0 ? 1 : 0)
+        + (self.camera != "" ? 1 : 0) + (self.lens != "" ? 1 : 0);
+    out property <int> filter-count: self.more-count + (self.min-rating > 0 ? 1 : 0)
+        + (self.flag != 0 ? 1 : 0) + (self.label-filter != 0 ? 1 : 0);
+    out property <[string]> orders: [
+        L10n.zh ? "文件名" : "File name",
+        L10n.zh ? "拍摄时间" : "Capture time",
+        L10n.zh ? "评分" : "Rating",
+        L10n.zh ? "焦段" : "Focal length",
+        "ISO"
+    ];
+    out property <[color]> colors: [
+        Palette.subtle, Palette.label-red, Palette.label-yellow,
+        Palette.label-green, Palette.label-blue, Palette.label-purple
+    ];
+    out property <[string]> labels: [
+        L10n.zh ? "无" : "None",
+        L10n.zh ? "红色" : "Red",
+        L10n.zh ? "黄色" : "Yellow",
+        L10n.zh ? "绿色" : "Green",
+        L10n.zh ? "蓝色" : "Blue",
+        L10n.zh ? "紫色" : "Purple"
+    ];
+
+    callback choose-order(int, bool);
+    callback choose-camera(int);
+    callback choose-lens(int);
+    callback filter-rating(int);
+    callback filter-flag(int);
+    callback choose-format(int);
+    callback choose-label(int);
+    callback filter-label(int);
+    callback fold-pairs(bool);
+    callback reset-filters();
+    callback compare();
+    callback end-comparison();
+    callback review();
+    callback cancel-review();
+    callback confirm-review();
+}
+
+export component LibraryCaption inherits Text {
+    width: 46px;
+    color: Palette.muted;
+    font-size: TypeScale.caption;
+    vertical-alignment: center;
+}
+
+export component LibraryOption inherits TabButton {
+    quiet: true;
+    accessible-enabled: root.enabled;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+}
+
+// Reserve one of six equal slots for All/None, even when the remaining
+// space is shared by fewer choices (flags or file formats).
+export component LibraryChoiceRow inherits HorizontalLayout {
+    in property <string> title;
+    in property <bool> filtering;
+    in property <bool> available: true;
+    in property <bool> cleared;
+    in property <string> clear-tooltip;
+    in property <string> clear-shortcut;
+    callback clear();
+
+    height: Metrics.tab;
+    spacing: Metrics.related;
+    cross-axis-alignment: center;
+
+    LibraryCaption { text: root.title; }
+    track := Rectangle {
+        horizontal-stretch: 1;
+        height: Metrics.tab;
+        property <length> inset: (Metrics.tab - Metrics.button) / 2;
+        border-radius: Metrics.radius + self.inset;
+        background: root.filtering ? Palette.well : transparent;
+        HorizontalLayout {
+            x: 0px;
+            width: 100%;
+            padding: track.inset;
+            spacing: track.inset;
+            LibraryOption {
+                width: (track.width - 7 * track.inset) / 6;
+                enabled: root.available;
+                label: root.filtering ? (L10n.zh ? "全部" : "All") : (L10n.zh ? "无" : "None");
+                selected: root.cleared;
+                tooltip: root.clear-tooltip;
+                shortcut: root.clear-shortcut;
+                accessible-label: root.title + " " + (self.tooltip == "" ? self.label : self.tooltip);
+                clicked => { if !self.selected { root.clear(); } }
+            }
+            @children
+        }
+    }
+}
+
+export component LabelRow inherits LibraryChoiceRow {
+    private property <int> current: root.filtering ? Culling.label-filter : Culling.color-label;
+    title: L10n.zh ? "色标" : "Color";
+    cleared: root.current == 0;
+    clear-tooltip: root.filtering ? (L10n.zh ? "不限色标" : "All labels") : (L10n.zh ? "移除色标" : "Remove label");
+    clear => { root.choose(0); }
+
+    function choose(index: int) {
+        if root.filtering { Culling.filter-label(index); }
+        else { Culling.choose-label(index); }
+    }
+
+    for i in Culling.labels.length - 1 : LibraryOption {
+        quiet: false;
+        segment: true;
+        height: Metrics.button;
+        enabled: root.available;
+        selected: root.current == i + 1;
+        tooltip: self.selected ? root.clear-tooltip :
+            (root.filtering ? (L10n.zh ? "只看" : "Show ") : (L10n.zh ? "标记为" : "Assign ")) + Culling.labels[i + 1];
+        accessible-label: (root.filtering ? (L10n.zh ? "筛选色标 " : "Filter by ") : root.title + " ") + Culling.labels[i + 1];
+        clicked => { root.choose(self.selected ? 0 : i + 1); }
+        Rectangle {
+            width: 10px;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: root.available ? Culling.colors[i + 1] : Palette.disabled;
+        }
+    }
+}
+
+component GradeBadge inherits Rectangle {
+    in property <length> available;
+    private property <bool> compact: self.available < caption.preferred-width + icon.width + Metrics.section;
+    width: self.compact ? self.height : caption.preferred-width + icon.width + Metrics.section;
+    height: Metrics.photo-tag;
+    border-radius: Metrics.radius;
+    background: Palette.grade-badge;
+    accessible-role: text;
+    accessible-label: Culling.graded-label;
+    icon := Image {
+        x: root.compact ? (parent.width - self.width) / 2 : Metrics.related;
+        width: 14px;
+        height: self.width;
+        source: @image-url("../icons/Palette.svg");
+        colorize: Palette.on-grade-badge;
+        accessible-role: none;
+    }
+    caption := Text {
+        visible: !root.compact;
+        x: icon.x + icon.width + Metrics.compact;
+        width: self.preferred-width;
+        height: parent.height;
+        text: Culling.graded-label;
+        color: Palette.on-grade-badge;
+        font-size: TypeScale.micro;
+        font-weight: 600;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+}
+
+export component PhotoTags inherits Rectangle {
+    in property <int> color-label;
+    in property <bool> paired;
+    in property <bool> graded;
+    in property <bool> compact;
+    height: Metrics.photo-tag;
+    marks := HorizontalLayout {
+        x: 0px;
+        width: self.preferred-width;
+        spacing: root.compact ? Metrics.compact / 2 : Metrics.compact;
+        cross-axis-alignment: center;
+        if root.color-label > 0 : Rectangle {
+            height: 12px; width: 12px;
+            border-radius: 6px;
+            background: Culling.colors[root.color-label];
+            border-width: 1px;
+            border-color: Palette.overlay;
+        }
+        if root.paired : Rectangle {
+            width: root.compact ? Metrics.tool : 42px;
+            height: 18px;
+            background: Palette.overlay;
+            border-radius: Metrics.radius;
+            Text {
+                text: root.compact ? "+JPG" : "+ JPG";
+                font-size: TypeScale.micro;
+                color: Palette.on-overlay;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+    if root.graded : GradeBadge {
+        x: parent.width - self.width;
+        available: root.compact ? 0px : parent.width - marks.width - Metrics.compact;
+    }
+}

@@ -1,0 +1,30 @@
+[package]
+name = "nokt-raw"
+description = "L2: Pluggable RAW/image decoding, embedded previews, EXIF, and atomic sidecar IO for Nokt"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["libraw"]
+libraw = []
+
+[dependencies]
+nokt-types.workspace = true
+nokt-color.workspace = true
+bytemuck.workspace = true
+half.workspace = true
+image.workspace = true
+roxmltree = "0.21.3"
+rawler.workspace = true
+kamadak-exif.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+winsafe = { version = "=0.0.29", features = ["kernel"] }

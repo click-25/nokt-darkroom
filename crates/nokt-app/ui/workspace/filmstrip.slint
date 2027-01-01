@@ -1,0 +1,127 @@
+import { Palette, TypeScale, Metrics } from "../theme.slint";
+import { L10n } from "../l10n.slint";
+import { Shortcuts } from "../shortcut-models.slint";
+import { PhotoItem } from "../models.slint";
+import { Culling, PhotoTags } from "culling.slint";
+import { Tool } from "../controls.slint";
+import { HoverHint } from "../tooltip.slint";
+
+export component Filmstrip inherits Rectangle {
+    in property <int> active-photo-index;
+    in property <int> active-position: root.active-photo-index;
+    callback prev-photo-requested();
+    in property <[PhotoItem]> photo-items;
+    callback film-range(int, int);
+    callback photo-selected(int);
+    in property <int> photo-count;
+    callback next-photo-requested();
+
+    height: 100px;
+    background: transparent;
+    HorizontalLayout {
+        padding: Metrics.gap;
+        Tool {
+            y: (parent.height - self.height) / 2;
+            glyph: @image-url("../icons/ChevronLeft.svg");
+            label: L10n.previous;
+            shortcut: Shortcuts.prev-photo;
+            enabled: root.active-position > 0;
+            clicked => { root.prev-photo-requested(); }
+        }
+        strip := Flickable {
+            horizontal-stretch: 1;
+            private property <length> pitch: 76px + Metrics.related;
+            private property <int> selected: root.active-position;
+            content-height: self.height;
+            content-width: max(self.width, root.photo-count * self.pitch - Metrics.related);
+
+            // Advance in batches so fine wheel movements don't restart thumbnail work.
+            private property <int> batch: max(0, floor(-self.content-x / (8 * self.pitch)) * 8);
+            private property <int> capacity: ceil(self.width / self.pitch) + 16;
+            function report-range() {
+                root.film-range(max(0, self.batch - 4), self.batch + self.capacity);
+            }
+            function center-selection() {
+                self.content-x = clamp(self.width / 2 - 38px - self.selected * self.pitch,
+                    self.width - self.content-width, 0px);
+                self.report-range();
+            }
+            init => { self.center-selection(); }
+            changed selected => { self.center-selection(); }
+            changed width => { self.center-selection(); }
+            changed content-width => { self.center-selection(); }
+            changed batch => { self.report-range(); }
+
+            TouchArea {
+                width: strip.content-width;
+                height: strip.height;
+                scroll-event(e) => {
+                    let delta = abs(e.delta-x) > abs(e.delta-y) ? e.delta-x : e.delta-y;
+                    strip.content-x = clamp(strip.content-x + delta,
+                        strip.width - strip.content-width, 0px);
+                    accept
+                }
+                for photo in root.photo-items : Rectangle {
+                    x: photo.position * strip.pitch;
+                    y: (parent.height - self.height) / 2;
+                    width: 76px;
+                    height: 84px;
+                    property <bool> current: photo.index == root.active-photo-index;
+                    Image {
+                        y: 5px;
+                        width: 100%;
+                        height: 72px;
+                        source: photo.thumb;
+                        image-fit: contain;
+                        opacity: parent.current || chip-ta.has-hover ? 1 : 0.66;
+                    }
+                    if photo.thumb.width == 0 : Text {
+                        text: photo.ext;
+                        color: Palette.muted;
+                        font-size: TypeScale.caption;
+                    }
+                    if photo.badge != " " : Rectangle {
+                        y: 59px; height: 17px; background: Palette.glass;
+                        Text { text: photo.badge; color: Palette.glass-ink; font-size: TypeScale.caption; horizontal-alignment: center; }
+                    }
+                    PhotoTags {
+                        x: Metrics.compact;
+                        y: Metrics.related;
+                        width: parent.width - 2 * self.x;
+                        color-label: photo.color-label;
+                        paired: photo.paired;
+                        graded: photo.graded;
+                        compact: true;
+                    }
+                    if current : Rectangle {
+                        y: 81px;
+                        height: 2px;
+                        width: 38px;
+                        background: Palette.accent;
+                    }
+                    chip-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.photo-selected(photo.index); }
+                    }
+                    HoverHint {
+                        active: chip-ta.has-hover && !chip-ta.pressed;
+                        label: photo.name + "  ·  " + (photo.graded ? Culling.graded-label : Culling.ungraded-label);
+                        anchor-x: parent.absolute-position.x;
+                        anchor-y: parent.absolute-position.y;
+                        anchor-w: parent.width;
+                        anchor-h: parent.height;
+                    }
+                }
+            }
+        }
+        Tool {
+            y: (parent.height - self.height) / 2;
+            glyph: @image-url("../icons/ChevronRight.svg");
+            at-right-edge: true;
+            label: L10n.next;
+            shortcut: Shortcuts.next-photo;
+            enabled: root.active-position + 1 < root.photo-count;
+            clicked => { root.next-photo-requested(); }
+        }
+    }
+}

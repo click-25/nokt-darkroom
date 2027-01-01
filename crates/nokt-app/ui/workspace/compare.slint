@@ -1,0 +1,137 @@
+import { Palette, TypeScale, Metrics } from "../theme.slint";
+import { L10n } from "../l10n.slint";
+import { GhostButton } from "../controls.slint";
+import { Culling } from "culling.slint";
+
+component ComparePhoto inherits Rectangle {
+    in property <image> source;
+    in property <string> title;
+    in property <bool> active;
+    in property <bool> pending;
+    in property <float> zoom;
+    in-out property <float> center-x;
+    in-out property <float> center-y;
+    callback zoom-changed(float);
+
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+    min-width: 0px;
+    min-height: 0px;
+    preferred-width: 0px;
+    preferred-height: 0px;
+    clip: true;
+    border-radius: Metrics.radius;
+    background: Palette.well;
+    Image {
+        source: root.source;
+        visible: !root.pending;
+        width: parent.width * root.zoom;
+        height: parent.height * root.zoom;
+        x: (parent.width - self.width) * root.center-x;
+        y: (parent.height - self.height) * root.center-y;
+        image-fit: contain;
+    }
+    if root.pending : Text {
+        text: L10n.status-decoding;
+        font-size: TypeScale.control;
+        color: Palette.muted;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    TouchArea {
+        mouse-cursor: root.zoom > 1 ? move : default;
+        property <float> sx;
+        property <float> sy;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                self.sx = root.center-x;
+                self.sy = root.center-y;
+            }
+        }
+        moved => {
+            if self.pressed && root.zoom > 1 {
+                root.center-x = clamp(self.sx + (self.pressed-x - self.mouse-x) / (self.width * (root.zoom - 1)), 0, 1);
+                root.center-y = clamp(self.sy + (self.pressed-y - self.mouse-y) / (self.height * (root.zoom - 1)), 0, 1);
+            }
+        }
+        scroll-event(e) => {
+            root.zoom-changed(clamp(root.zoom * (e.delta-y > 0px ? 1.25 : 0.8), 1, 6));
+            accept
+        }
+        double-clicked => { root.zoom-changed(root.zoom > 1 ? 1 : 2); }
+    }
+    Rectangle {
+        x: Metrics.gap; y: Metrics.gap;
+        width: min(parent.width - 2 * Metrics.gap, title.preferred-width + 2 * Metrics.gap);
+        height: Metrics.tab;
+        background: Palette.glass;
+        border-radius: Metrics.radius;
+        title := Text {
+            width: parent.width - 2 * Metrics.gap;
+            text: root.title;
+            color: root.active ? Palette.glass-accent : Palette.glass-ink;
+            font-size: TypeScale.caption;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component CompareView inherits VerticalLayout {
+    in property <image> candidate;
+    in property <bool> pending;
+    private property <float> zoom: 1;
+    private property <float> cx: 0.5;
+    private property <float> cy: 0.5;
+    changed zoom => { if self.zoom == 1 { self.cx = 0.5; self.cy = 0.5; } }
+    min-height: 0px;
+    vertical-stretch: 1;
+    padding-left: Metrics.inset;
+    padding-right: Metrics.inset;
+    spacing: Metrics.related;
+    HorizontalLayout {
+        spacing: Metrics.gap;
+        ComparePhoto {
+            source: Culling.reference;
+            title: (L10n.zh ? "参考  ·  " : "Pinned  ·  ") + Culling.pinned-title;
+            zoom: root.zoom;
+            center-x <=> root.cx;
+            center-y <=> root.cy;
+            zoom-changed(z) => { root.zoom = z; }
+        }
+        ComparePhoto {
+            source: root.candidate;
+            title: (L10n.zh ? "当前  ·  " : "Active  ·  ") + Culling.candidate-title;
+            active: true;
+            pending: root.pending;
+            zoom: root.zoom;
+            center-x <=> root.cx;
+            center-y <=> root.cy;
+            zoom-changed(z) => { root.zoom = z; }
+        }
+    }
+    HorizontalLayout {
+        alignment: center;
+        spacing: Metrics.gap;
+        height: Metrics.tab;
+        GhostButton {
+            width: 108px;
+            soft: true;
+            label: L10n.zh ? "交换左右" : "Swap photos";
+            enabled: Culling.ready;
+            clicked => { Culling.compare(); }
+        }
+        GhostButton {
+            width: 100px;
+            label: root.zoom == 1 ? (L10n.zh ? "联动放大" : "Zoom both")
+                : (L10n.zh ? "适合窗口" : "Fit both");
+            clicked => { root.zoom = root.zoom > 1 ? 1 : 2; }
+        }
+        Text {
+            text: L10n.zh ? "评分与标签作用于右图" : "Rate and label the right photo";
+            color: Palette.muted;
+            font-size: TypeScale.caption;
+            vertical-alignment: center;
+        }
+    }
+}

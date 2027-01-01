@@ -1,0 +1,24 @@
+name: Feature Request
+description: Propose a darkroom workflow improvement, tool, or format enhancement.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Darkroom Workflow Problem
+      description: Describe the photography or editing friction you are running into today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: How should it behave in Nokt's minimalist, zero-catalog, non-destructive workflow?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Any existing shortcuts, presets, or tools you've tried as a workaround.

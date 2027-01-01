@@ -1,0 +1,196 @@
+import { Palette, TypeScale, Metrics } from "../theme.slint";
+import { Parameter } from "../models.slint";
+import { GhostButton } from "../controls.slint";
+import { DarkroomSlider } from "../slider.slint";
+import { L10n } from "../l10n.slint";
+import { Studio } from "../studio.slint";
+import { EditActions } from "bindings.slint";
+import { FoldSection } from "sections.slint";
+
+export struct RepairPin {
+    cx: float, cy: float, sx: float, sy: float, radius: float,
+}
+
+export global Retouch {
+    in property <float> vignette-midpoint;
+    in property <float> vignette-feather;
+    in property <float> vignette-roundness;
+    in property <float> grain-amount;
+    in property <float> grain-size;
+    in property <float> grain-roughness;
+    in property <float> defringe-purple;
+    in property <float> defringe-green;
+    in-out property <bool> grain-closed;
+    in-out property <bool> editing;
+    in-out property <bool> clone-mode;
+    in-out property <float> radius: 1.5;
+    in-out property <float> feather: 45;
+    in-out property <float> opacity: 100;
+    in property <[RepairPin]> pins;
+    in-out property <string> photo-key;
+    in-out property <int> selected: -1;
+    in property <int> capacity;
+    in property <bool> ready;
+    in property <bool> comparing;
+    callback refresh();
+    callback begin(float, float, float, float) -> int;
+    callback move-pin(bool, float, float);
+    callback style-changed();
+    callback remove-spot();
+
+    public function toggle() {
+        Retouch.editing = !Retouch.editing;
+        if Retouch.editing { Studio.dropper = false; }
+        Retouch.refresh();
+    }
+}
+
+component FinishSlider inherits DarkroomSlider {
+    in property <Parameter> parameter;
+    maximum: 100;
+    value-text: "" + round(self.value);
+    edited(v) => { EditActions.param-changed(root.parameter, v); }
+    committed => { EditActions.edit-committed(); }
+    reset-requested => { EditActions.param-reset(root.parameter); }
+}
+
+export component VignetteShapeControls inherits VerticalLayout {
+    spacing: Metrics.related;
+    FinishSlider {
+        title: L10n.zh ? "中点" : "Midpoint";
+        parameter: Parameter.vignette-midpoint;
+        neutral: 50;
+        value: Retouch.vignette-midpoint;
+    }
+    FinishSlider {
+        title: L10n.zh ? "羽化" : "Feather";
+        parameter: Parameter.vignette-feather;
+        neutral: 80;
+        value: Retouch.vignette-feather;
+    }
+    FinishSlider {
+        title: L10n.zh ? "圆度" : "Roundness";
+        parameter: Parameter.vignette-roundness;
+        minimum: -100;
+        value: Retouch.vignette-roundness;
+    }
+}
+
+export component DefringeControls inherits VerticalLayout {
+    spacing: Metrics.related;
+    FinishSlider {
+        title: L10n.zh ? "去紫边" : "Purple fringe";
+        parameter: Parameter.defringe-purple;
+        value: Retouch.defringe-purple;
+    }
+    FinishSlider {
+        title: L10n.zh ? "去绿边" : "Green fringe";
+        parameter: Parameter.defringe-green;
+        value: Retouch.defringe-green;
+    }
+}
+
+export component GrainControls inherits FoldSection {
+    title: L10n.zh ? "胶片颗粒" : "Film grain";
+    closed <=> Retouch.grain-closed;
+    FinishSlider {
+        title: L10n.zh ? "数量" : "Amount";
+        parameter: Parameter.grain-amount;
+        value: Retouch.grain-amount;
+    }
+    FinishSlider {
+        title: L10n.zh ? "大小" : "Size";
+        parameter: Parameter.grain-size;
+        neutral: 25;
+        value: Retouch.grain-size;
+    }
+    FinishSlider {
+        title: L10n.zh ? "粗糙度" : "Roughness";
+        parameter: Parameter.grain-roughness;
+        neutral: 50;
+        value: Retouch.grain-roughness;
+    }
+}
+
+component SpotSlider inherits DarkroomSlider {
+    callback changed-value(float);
+    maximum: 100;
+    value-text: round(self.value) + "%";
+    edited(v) => {
+        root.changed-value(v);
+        Retouch.style-changed();
+    }
+    committed => { EditActions.edit-committed(); }
+    reset-requested => {
+        root.changed-value(root.neutral);
+        Retouch.style-changed();
+        EditActions.edit-committed();
+    }
+}
+
+export component RepairControls inherits VerticalLayout {
+    spacing: Metrics.related;
+    GhostButton {
+        label: (L10n.zh ? "污点修复" : "Spot removal") + "  ·  " + Retouch.pins.length
+            + (Retouch.editing ? (L10n.zh ? "    完成" : "    Done") : "");
+        active: Retouch.editing;
+        enabled: Retouch.editing || (Retouch.ready && !Retouch.comparing);
+        soft: true;
+        clicked => { Retouch.toggle(); }
+    }
+    if Retouch.editing || Retouch.comparing || !Retouch.ready : Text {
+        text: Retouch.comparing ? (L10n.zh ? "退出对比后可修复。" : "Exit comparison to retouch.")
+            : !Retouch.ready ? (L10n.zh ? "正在等待线性预览。" : "Waiting for the linear preview.")
+            : Retouch.pins.length >= Retouch.capacity
+                ? (L10n.zh ? "已达修复上限，可编辑或移除现有点。" : "Spot limit reached. Edit or remove a pin.")
+                : (L10n.zh ? "点按污点，拖动彩色圆环选择取样区。右键平移，滚轮缩放。" : "Click a spot. Drag the colored ring to sample. Right-drag to pan, scroll to zoom.");
+        wrap: word-wrap;
+        font-size: TypeScale.caption;
+        color: Palette.muted;
+    }
+    if Retouch.editing && !Retouch.comparing && Retouch.ready : VerticalLayout {
+        spacing: Metrics.related;
+        HorizontalLayout {
+            spacing: Metrics.related;
+            for name[index] in [L10n.zh ? "修复" : "Heal", L10n.zh ? "仿制" : "Clone"] : GhostButton {
+                label: name;
+                horizontal-stretch: 1;
+                dense: true;
+                active: Retouch.clone-mode == (index == 1);
+                clicked => {
+                    Retouch.clone-mode = index == 1;
+                    Retouch.style-changed();
+                    EditActions.edit-committed();
+                }
+            }
+            GhostButton {
+                label: L10n.zh ? "移除" : "Remove";
+                dense: true;
+                enabled: Retouch.selected >= 0;
+                clicked => { Retouch.remove-spot(); }
+            }
+        }
+        SpotSlider {
+            title: L10n.zh ? "半径" : "Radius";
+            minimum: 0.05;
+            maximum: 25;
+            curve: 2;
+            neutral: 1.5;
+            value: Retouch.radius;
+            value-text: round(self.value * 100) / 100 + "%";
+            changed-value(v) => { Retouch.radius = v; }
+        }
+        SpotSlider {
+            title: L10n.zh ? "羽化" : "Feather";
+            neutral: 45;
+            value: Retouch.feather;
+            changed-value(v) => { Retouch.feather = v; }
+        }
+        SpotSlider {
+            title: L10n.zh ? "不透明度" : "Opacity";
+            neutral: 100;
+            value: Retouch.opacity;
+            changed-value(v) => { Retouch.opacity = v; }
+        }
+    }
+}

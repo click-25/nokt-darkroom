@@ -1,0 +1,19 @@
+[package]
+name = "nokt-gpu"
+description = "L3: UI-agnostic wgpu 16-bit linear darkroom engine, WGSL shaders, compute histogram, and headless export"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+nokt-types.workspace = true
+nokt-color.workspace = true
+wgpu.workspace = true
+bytemuck.workspace = true
+half.workspace = true
+pollster.workspace = true
+thiserror.workspace = true

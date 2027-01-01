@@ -1,0 +1,49 @@
+// Configurable export dialog state, presets, and thin callbacks (L5).
+
+export struct ExportPresetRow {
+    id: string,
+    name: string,
+    builtin: bool,
+    active: bool,
+}
+
+export global ExportConfig {
+    // 0 = JPEG, 1 = PNG, 2 = TIFF, 3 = WebP (lossless), 4 = HEIC, 5 = AVIF, 6 = JPEG XL
+    in-out property <int> format: 0;
+    // 0 = sRGB, 1 = Display P3, 2 = Linear sRGB (TIFF only)
+    in-out property <int> color-space: 0;
+    // 0 = 8-bit, 1 = 16-bit (PNG selectable; JPEG/WebP locked 8-bit; TIFF locked 16-bit)
+    in-out property <int> bit-depth: 0;
+    in-out property <float> jpeg-quality: 92;
+    // 0 = Original, 1 = LongEdge, 2 = ShortEdge, 3 = Percent
+    in-out property <int> resize-mode: 0;
+    in-out property <string> resize-pixels: "2048";
+    in-out property <float> resize-percent: 50;
+    in-out property <bool> dont-enlarge: true;
+    // 0 = None, 1 = Low, 2 = Standard, 3 = High
+    in-out property <int> sharpening: 0;
+    // 0 = PreserveWithoutGps, 1 = PreserveAll, 2 = StripAll
+    in-out property <int> metadata: 0;
+    in-out property <string> naming-template: "{name}-Nokt";
+    // 0 = AutoNumber, 1 = Skip, 2 = Overwrite
+    in-out property <int> conflict: 0;
+
+    in property <string> preview-filename: "Nokt.jpg";
+    in property <string> summary-text: "";
+    in property <[ExportPresetRow]> presets;
+    in-out property <string> new-preset-name: "";
+    in property <string> status-text: "";
+    in property <bool> status-is-error: false;
+    in-out property <bool> resize-pixels-focused: false;
+    in-out property <bool> naming-template-focused: false;
+
+    callback options-preview();
+    callback options-commit();
+    callback dialog-opened();
+    callback dialog-closed();
+    callback apply-preset(string);
+    callback save-preset(string);
+    callback delete-preset(string);
+    // scope: 0 = Current, 1 = Targets, 2 = Visible
+    callback start-export(int);
+}

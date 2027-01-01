@@ -1,0 +1,123 @@
+import { FoldSection, InspectorView } from "sections.slint";
+import { GradingPanel } from "grading.slint";
+import { Palette, TypeScale, Metrics } from "../theme.slint";
+import { DarkroomSlider } from "../slider.slint";
+import { L10n } from "../l10n.slint";
+import { Parameter } from "../models.slint";
+import { GhostButton, HslSwatch } from "../controls.slint";
+import { ColorControls, EditActions } from "bindings.slint";
+
+export component ColorPanel inherits VerticalLayout {
+    in property <bool> compact;
+
+    spacing: Metrics.group;
+    padding-bottom: Metrics.group;
+
+    FoldSection {
+        title: L10n.sec-presence;
+        separated: false;
+        closed <=> InspectorView.presence-closed;
+        action-label: ColorControls.monochrome ? L10n.btn-bw-on : L10n.btn-bw-off;
+        action-active: ColorControls.monochrome;
+        action-clicked => { ColorControls.toggle-monochrome(); }
+        DarkroomSlider {
+            title: L10n.lbl-vibrance;
+            value-text: ColorControls.vibrance-text;
+            minimum: -100.0;
+            maximum: 100.0;
+            neutral: 0.0;
+            value <=> ColorControls.vibrance;
+            edited(v) => { EditActions.param-changed(Parameter.vibrance, v); }
+            committed => { EditActions.edit-committed(); }
+            reset-requested => { EditActions.param-reset(Parameter.vibrance); }
+        }
+
+        DarkroomSlider {
+            title: L10n.lbl-saturation;
+            value-text: ColorControls.saturation-text;
+            minimum: -100.0;
+            maximum: 100.0;
+            neutral: 0.0;
+            value <=> ColorControls.saturation;
+            edited(v) => { EditActions.param-changed(Parameter.saturation, v); }
+            committed => { EditActions.edit-committed(); }
+            reset-requested => { EditActions.param-reset(Parameter.saturation); }
+        }
+    }
+    FoldSection {
+        title: ColorControls.monochrome ? L10n.sec-bw-mix : L10n.sec-hsl;
+        closed <=> InspectorView.mixer-closed;
+        action-label: L10n.act-reset-all-hsl;
+        action-clicked => { ColorControls.hsl-reset-all(); }
+        HorizontalLayout {
+            spacing: Metrics.compact;
+            HslSwatch { swatch-color: #d64e4e; label: L10n.ch-red; selected: ColorControls.active-hsl-channel == 0; clicked => { ColorControls.hsl-channel-selected(0); } }
+            HslSwatch { swatch-color: #d9823b; label: L10n.ch-orange; selected: ColorControls.active-hsl-channel == 1; clicked => { ColorControls.hsl-channel-selected(1); } }
+            HslSwatch { swatch-color: #d4b93f; label: L10n.ch-yellow; selected: ColorControls.active-hsl-channel == 2; clicked => { ColorControls.hsl-channel-selected(2); } }
+            HslSwatch { swatch-color: #55a65e; label: L10n.ch-green; selected: ColorControls.active-hsl-channel == 3; clicked => { ColorControls.hsl-channel-selected(3); } }
+            HslSwatch { swatch-color: #46a3ad; label: L10n.ch-aqua; selected: ColorControls.active-hsl-channel == 4; clicked => { ColorControls.hsl-channel-selected(4); } }
+            HslSwatch { swatch-color: #4d78cf; label: L10n.ch-blue; selected: ColorControls.active-hsl-channel == 5; clicked => { ColorControls.hsl-channel-selected(5); } }
+            HslSwatch { swatch-color: #8c5bc9; label: L10n.ch-purple; selected: ColorControls.active-hsl-channel == 6; clicked => { ColorControls.hsl-channel-selected(6); } }
+            HslSwatch { swatch-color: #c75498; label: L10n.ch-magenta; selected: ColorControls.active-hsl-channel == 7; clicked => { ColorControls.hsl-channel-selected(7); } }
+        }
+
+        HorizontalLayout {
+            alignment: space-between;
+            Text {
+                text: ColorControls.hsl-channel-label;
+                font-size: TypeScale.caption;
+                font-weight: 600;
+                color: Palette.muted;
+                vertical-alignment: center;
+            }
+            GhostButton {
+                height: 20px;
+                label: L10n.act-reset-band;
+                clicked => { ColorControls.hsl-reset-channel(); }
+            }
+        }
+
+        DarkroomSlider {
+            title: L10n.lbl-hsl-hue;
+            value-text: ColorControls.hsl-hue-text;
+            minimum: -100.0;
+            maximum: 100.0;
+            neutral: 0.0;
+            value <=> ColorControls.hsl-hue;
+            edited(v) => { EditActions.param-changed(Parameter.hsl-hue, v); }
+            committed => { EditActions.edit-committed(); }
+            reset-requested => { EditActions.param-reset(Parameter.hsl-hue); }
+        }
+
+        DarkroomSlider {
+            title: L10n.lbl-hsl-sat;
+            value-text: ColorControls.hsl-sat-text;
+            minimum: -100.0;
+            maximum: 100.0;
+            neutral: 0.0;
+            value <=> ColorControls.hsl-sat;
+            edited(v) => { EditActions.param-changed(Parameter.hsl-sat, v); }
+            committed => { EditActions.edit-committed(); }
+            reset-requested => { EditActions.param-reset(Parameter.hsl-sat); }
+        }
+
+        DarkroomSlider {
+            title: L10n.lbl-hsl-lum;
+            value-text: ColorControls.hsl-lum-text;
+            minimum: -100.0;
+            maximum: 100.0;
+            neutral: 0.0;
+            value <=> ColorControls.hsl-lum;
+            edited(v) => { EditActions.param-changed(Parameter.hsl-lum, v); }
+            committed => { EditActions.edit-committed(); }
+            reset-requested => { EditActions.param-reset(Parameter.hsl-lum); }
+        }
+    }
+    FoldSection {
+        title: L10n.sec-split;
+        closed <=> InspectorView.grading-closed;
+        action-label: L10n.act-reset-split;
+        action-clicked => { ColorControls.split-toning-reset(); }
+        GradingPanel { compact: root.compact; }
+    }
+}

@@ -1,0 +1,148 @@
+import { Palette, TypeScale, Metrics } from "theme.slint";
+import { UiLabel } from "controls.slint";
+import { L10n } from "l10n.slint";
+
+// track-style: 0 = monochrome centered, 1 = temperature cool->warm, 2 = tint green->magenta, 3 = hue rainbow
+export component DarkroomSlider inherits HorizontalLayout {
+    in property <bool> compact;
+    in property <string> title;
+    in property <string> value-text;
+    in property <float> minimum;
+    in property <float> maximum;
+    in property <float> neutral;
+    in-out property <float> value;
+    in property <int> track-style: 0;
+    in property <float> curve: 1.0;
+
+    property <bool> modified: abs(root.value - root.neutral) > 0.0005;
+
+    callback edited(float);
+    callback committed();
+    callback reset-requested();
+
+    height: Metrics.slider;
+    spacing: Metrics.related;
+    if !root.compact : UiLabel {
+        width: L10n.zh ? 72px : 96px;
+        height: parent.height;
+        text: root.title;
+        font-size: TypeScale.control;
+        color: Palette.body;
+        overflow: elide;
+    }
+
+    Rectangle {
+        horizontal-stretch: 1;
+        background: transparent;
+
+        property <float> span: max(root.maximum - root.minimum, 0.0001);
+        property <float> exp: max(root.curve, 0.1);
+        property <float> linear-ratio: clamp((root.value - root.minimum) / span, 0.0, 1.0);
+        property <float> linear-neutral: clamp((root.neutral - root.minimum) / span, 0.0, 1.0);
+        property <float> ratio: exp == 1.0 ? linear-ratio : pow(linear-ratio, 1.0 / exp);
+        property <float> neutral-ratio: exp == 1.0 ? linear-neutral : pow(linear-neutral, 1.0 / exp);
+
+        Rectangle {
+            x: 5px;
+            y: (parent.height - 2px) / 2;
+            width: parent.width - 10px;
+            height: 2px;
+            border-radius: 1.5px;
+            background: root.track-style == 1
+                ? @linear-gradient(90deg, #4b7099 0%, #6f7685 44%, #c68c55 100%)
+                : (root.track-style == 2
+                    ? @linear-gradient(90deg, #4a8c62 0%, #6e7482 50%, #a5568d 100%)
+                    : (root.track-style == 3
+                        ? @linear-gradient(90deg, #c24b4b 0%, #c69a47 17%, #4d9e5f 33%, #4697a8 50%, #4d6ec2 67%, #9d54b8 83%, #c24b4b 100%)
+                        : root.compact ? @linear-gradient(90deg, Palette.ramp-dark 0%, Palette.ramp-light 100%) : Palette.track));
+        }
+
+        if root.track-style == 0 : Rectangle {
+            property <float> lo: min(parent.ratio, parent.neutral-ratio);
+            property <float> hi: max(parent.ratio, parent.neutral-ratio);
+            x: 5px + (parent.width - 10px) * lo;
+            y: (parent.height - 2px) / 2;
+            width: max((parent.width - 10px) * (hi - lo), 1px);
+            height: 2px;
+            border-radius: 1.5px;
+            background: Palette.accent;
+        }
+
+        if root.track-style != 3 : Rectangle {
+            x: 5px + (parent.width - 10px) * parent.neutral-ratio - 0.5px;
+            y: (parent.height - 8px) / 2;
+            width: 1px;
+            height: 8px;
+            background: Palette.tick;
+        }
+
+        Rectangle {
+            x: 5px + (parent.width - 10px) * parent.ratio - 4.5px;
+            y: (parent.height - 9px) / 2;
+            width: 9px;
+            height: 9px;
+            border-radius: 4.5px;
+            background: slider-ta.pressed ? Palette.strong : (root.modified ? Palette.accent : Palette.handle);
+        }
+
+        slider-ta := TouchArea {
+            mouse-cursor: ew-resize;
+            property <bool> dragging: false;
+
+            function update-from-x(px-x: length) {
+                let usable = max(parent.width - 10px, 1px);
+                let norm = clamp((px-x - 5px) / usable, 0.0, 1.0);
+                let mapped = parent.exp == 1.0 ? norm : pow(norm, parent.exp);
+                let next-val = root.minimum + mapped * parent.span;
+                // The edit handler feeds the clamped value back. Writing here
+                // would sever computed bindings when the grading zone changes.
+                root.edited(next-val);
+            }
+
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                    self.dragging = true;
+                    update-from-x(self.mouse-x);
+                } else if self.dragging
+                    && ((event.kind == PointerEventKind.up && event.button == PointerEventButton.left)
+                        || event.kind == PointerEventKind.cancel)
+                {
+                    self.dragging = false;
+                    root.committed();
+                }
+            }
+
+            moved => {
+                if self.dragging {
+                    update-from-x(self.mouse-x);
+                }
+            }
+
+            double-clicked => {
+                root.reset-requested();
+            }
+        }
+    }
+    if !root.compact : Rectangle {
+        height: 18px;
+        width: 64px;
+        y: (parent.height - self.height) / 2;
+        border-radius: Metrics.radius;
+        background: reset-ta.has-hover ? Palette.hover : transparent;
+
+        Text {
+            text: root.value-text;
+            font-size: TypeScale.control;
+            font-weight: 400;
+            color: root.modified ? Palette.accent-text : Palette.muted;
+            horizontal-alignment: right;
+            width: parent.width;
+            vertical-alignment: center;
+        }
+
+        reset-ta := TouchArea {
+            mouse-cursor: pointer;
+            double-clicked => { root.reset-requested(); }
+        }
+    }
+}

@@ -1,0 +1,268 @@
+import { Palette, TypeScale, Metrics } from "../theme.slint";
+import { L10n } from "../l10n.slint";
+import { PhotoItem } from "../models.slint";
+import { LibraryLoupe } from "loupe.slint";
+import { Culling, PhotoTags } from "culling.slint";
+import { CompareView } from "compare.slint";
+import { Filmstrip } from "filmstrip.slint";
+import { LibrarySectionHeader } from "library-sections.slint";
+import { LibraryHeader } from "library-header.slint";
+
+export component PhotoGrid inherits VerticalLayout {
+    in property <bool> integrated;
+    callback toggle-maximize();
+    in property <int> photo-count;
+    in property <int> visible-index;
+    in property <image> preview-image;
+    in-out property <bool> single-view;
+    in-out property <bool> picking;
+    in property <bool> busy;
+    callback clear-targets();
+    in property <int> targets;
+    in property <int> decode-stage;
+    callback sync-targets();
+    in property <int> density;
+    callback resize-grid(int);
+    in property <length> sheet-height;
+    in property <bool> grouped;
+    in property <length> day-header;
+    in-out property <length> grid-scroll;
+    in property <[PhotoItem]> grid-items;
+    callback film-range(int, int);
+    in property <[PhotoItem]> film-items;
+    in property <int> columns;
+    in property <length> pitch;
+    in property <length> row-step;
+    in property <int> active-photo-index;
+    callback toggle-target(int);
+    callback photo-selected(int);
+    callback photo-opened(int);
+    callback photo-loupe(int);
+    callback prev-photo-requested();
+    callback next-photo-requested();
+
+    width: 100%;
+    height: 100%;
+
+    LibraryHeader {
+        integrated: root.integrated;
+        toggle-maximize => { root.toggle-maximize(); }
+        photo-count: root.single-view ? root.photo-count : Culling.matched-count;
+        single-view <=> root.single-view;
+        picking <=> root.picking;
+        busy: root.busy;
+        targets: root.targets;
+        decode-stage: root.decode-stage;
+        density: root.density;
+        resize-grid(size) => { root.resize-grid(size); }
+        clear-targets => { root.clear-targets(); }
+        sync-targets => { root.sync-targets(); }
+    }
+
+    if Culling.matched-count == 0 && !root.single-view : Text {
+        vertical-stretch: 1;
+        text: L10n.zh ? "没有符合筛选条件的照片" : "No matching photos";
+        color: Palette.muted;
+        font-size: TypeScale.control;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    if root.single-view && Culling.pin >= 0 : CompareView {
+        candidate: root.preview-image;
+        pending: root.decode-stage == 2;
+    }
+    if root.single-view && Culling.pin < 0 : LibraryLoupe {
+        preview-image: root.preview-image;
+        photo-count: root.photo-count;
+        visible-index: root.visible-index;
+        active-photo-index: root.active-photo-index;
+        decode-stage: root.decode-stage;
+        open-develop(idx) => { root.photo-opened(idx); }
+    }
+    if root.single-view && root.photo-count > 0 : Filmstrip {
+        film-range(first, end) => { root.film-range(first, end); }
+        photo-items: root.film-items;
+        active-photo-index: root.active-photo-index;
+        active-position: root.visible-index;
+        photo-count: root.photo-count;
+        photo-selected(idx) => { root.photo-selected(idx); }
+        prev-photo-requested => { root.prev-photo-requested(); }
+        next-photo-requested => { root.next-photo-requested(); }
+    }
+    if !root.single-view && Culling.matched-count > 0 : Rectangle {
+        vertical-stretch: 1;
+        min-height: 0px;
+        preferred-height: 0px;
+        background: transparent;
+        clip: true;
+
+        property <length> max-scroll: max(0px, root.sheet-height - grid-flick.height);
+        property <bool> scrollable: max-scroll > 1px;
+        property <length> track-margin: 8px;
+        property <length> track-height: max(1px, grid-flick.height - 2 * track-margin);
+        property <length> thumb-height: scrollable
+            ? clamp(track-height * (grid-flick.height / max(root.sheet-height, 1px)), 32px, track-height)
+            : 0px;
+        property <float> scroll-ratio: scrollable
+            ? clamp(-root.grid-scroll / max-scroll, 0.0, 1.0)
+            : 0.0;
+        property <length> thumb-y: track-margin + scroll-ratio * max(0px, track-height - thumb-height);
+
+        grid-flick := Flickable {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            mouse-drag-pan-enabled: false;
+            content-width: self.width;
+            content-height: max(self.height, root.sheet-height);
+            content-y <=> root.grid-scroll;
+
+            function clamp-scroll() {
+                if self.height > 0px {
+                    root.grid-scroll = clamp(root.grid-scroll, self.height - self.content-height, 0px);
+                }
+            }
+            changed content-height => { self.clamp-scroll(); }
+            changed height => { self.clamp-scroll(); }
+
+            for section[i] in Culling.sections : LibrarySectionHeader {
+                x: Metrics.inset;
+                y: section.top;
+                width: parent.width - 2 * Metrics.inset;
+                height: root.day-header;
+                section: section;
+                busy: root.busy;
+                toggle => { Culling.toggle-section(i); }
+            }
+            for photo in root.grid-items : Rectangle {
+                x: 20px + (root.grouped ? photo.day-col : mod(photo.position, root.columns)) * root.pitch;
+                y: root.grouped ? photo.day-y : floor(photo.position / root.columns) * root.row-step;
+                if root.grouped && photo.day-count > 0 : Text {
+                    x: Metrics.gap;
+                    y: -root.day-header;
+                    width: root.width - 2 * Metrics.inset;
+                    height: root.day-header;
+                    color: Palette.body;
+                    font-size: TypeScale.control;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                    text: (photo.day == "" ? (L10n.zh ? "日期未知" : "Unknown date") : photo.day)
+                        + "    ·    " + photo.day-count + (!L10n.zh && photo.day-count == 1 ? " photo" : L10n.photos-unit);
+                }
+                width: root.pitch;
+                height: root.row-step - 4px;
+                property <bool> current: photo.index == root.active-photo-index;
+                background: photo.targeted ? Palette.pressed : current ? Palette.selected : tile.has-hover ? Palette.hover : transparent;
+                border-radius: 6px;
+                Rectangle {
+                    x: 6px;
+                    y: 6px;
+                    width: parent.width - 12px;
+                    height: self.width;
+                    background: transparent;
+                    clip: true;
+                    if photo.has-thumb : Image {
+                        width: 100%;
+                        height: 100%;
+                        source: photo.thumb;
+                        image-fit: contain;
+                    }
+                    if !photo.has-thumb : Text {
+                        text: photo.ext;
+                        font-size: TypeScale.caption;
+                        color: Palette.disabled;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+                Text {
+                    x: 8px;
+                    y: parent.height - 24px;
+                    width: parent.width - 16px;
+                    height: 24px;
+                    text: (photo.targeted ? (L10n.zh ? "已选  " : "Selected  ") : root.picking && parent.current ? (L10n.zh ? "来源  " : "Source  ") : "") + photo.badge + photo.name;
+                    color: parent.current ? Palette.accent-text : tile.has-hover || photo.targeted ? Palette.ink : Palette.muted;
+                    font-weight: parent.current ? 600 : 400;
+                    font-size: TypeScale.caption;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                PhotoTags {
+                    x: Metrics.row-gap;
+                    y: Metrics.row-gap;
+                    width: parent.width - 2 * self.x;
+                    color-label: photo.color-label;
+                    paired: photo.paired;
+                    graded: photo.graded;
+                }
+                tile := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { if root.picking { root.toggle-target(photo.index); } else { root.photo-selected(photo.index); } }
+                    double-clicked => { if !root.picking { root.photo-loupe(photo.index); } }
+                }
+            }
+        }
+
+        // Theme-aware minimalist overlay scrollbar matching both light and dark mats.
+        if scrollable : Rectangle {
+            x: parent.width - 14px;
+            y: 0px;
+            width: 14px;
+            height: parent.height;
+            background: transparent;
+
+            Rectangle {
+                property <bool> active: sb-ta.has-hover || sb-ta.pressed;
+                x: active ? 4px : 6px;
+                y: thumb-y;
+                width: active ? 6px : 4px;
+                height: thumb-height;
+                border-radius: self.width / 2;
+                background: sb-ta.pressed ? Palette.ink
+                    : sb-ta.has-hover ? Palette.muted
+                    : Palette.tick;
+                opacity: active ? 0.9 : 0.55;
+            }
+
+            sb-ta := TouchArea {
+                property <bool> dragging: false;
+                property <length> drag-offset: 0px;
+                mouse-cursor: pointer;
+
+                function scroll-to-thumb-y(target-y: length) {
+                    let travel = max(track-height - thumb-height, 1px);
+                    let ratio = clamp((target-y - track-margin) / travel, 0.0, 1.0);
+                    root.grid-scroll = -ratio * max-scroll;
+                }
+
+                scroll-event(e) => {
+                    root.grid-scroll = clamp(root.grid-scroll + e.delta-y, -max-scroll, 0px);
+                    accept
+                }
+
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                        if self.mouse-y >= thumb-y && self.mouse-y <= thumb-y + thumb-height {
+                            self.drag-offset = self.mouse-y - thumb-y;
+                        } else {
+                            self.drag-offset = thumb-height / 2;
+                            self.scroll-to-thumb-y(self.mouse-y - self.drag-offset);
+                        }
+                        self.dragging = true;
+                    } else if e.kind == PointerEventKind.cancel
+                        || (e.kind == PointerEventKind.up && e.button == PointerEventButton.left) {
+                        self.dragging = false;
+                    }
+                }
+
+                moved => {
+                    if self.dragging {
+                        self.scroll-to-thumb-y(self.mouse-y - self.drag-offset);
+                    }
+                }
+            }
+        }
+    }
+}

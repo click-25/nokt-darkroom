@@ -1,0 +1,110 @@
+import { Metrics } from "../theme.slint";
+import { PhotoItem } from "../models.slint";
+import { CanvasHeader } from "actions.slint";
+import { CanvasView } from "canvas.slint";
+import { Filmstrip } from "filmstrip.slint";
+import { Workspaces } from "recent.slint";
+
+export component DevelopStage inherits VerticalLayout {
+    in property <bool> integrated-titlebar;
+    in property <bool> rail-visible;
+    in property <bool> gpu-starting;
+    in property <bool> cropping;
+    in property <bool> source-view;
+    in property <float> crop-left;
+    in property <float> crop-top;
+    in property <float> crop-right;
+    in property <float> crop-bottom;
+    in property <float> image-aspect;
+    in property <image> preview-image;
+    in-out property <bool> actual;
+    in-out property <float> zoom;
+    in-out property <length> pan-x;
+    in-out property <length> pan-y;
+    in-out property <bool> full-pending;
+    in-out property <int> compare-mode;
+    in property <bool> ai-compare;
+    in-out property <float> split-position;
+    in property <int> active-tab;
+    in-out property <bool> focused-view;
+    in-out property <bool> hide-panel;
+    in-out property <bool> hide-film;
+    in property <bool> has-disk-photo;
+    in property <int> decode-stage;
+    in property <int> photo-count;
+    in property <int> active-photo-index;
+    in property <[PhotoItem]> photo-items;
+    in-out property <string> notice-text;
+    in property <bool> notice-is-error;
+
+    callback back-to-grid();
+    callback compare-mode-changed(int);
+    callback split-position-changed(float);
+    callback fit();
+    callback load-original();
+    callback focus-canvas();
+    callback prev-photo-requested();
+    callback next-photo-requested();
+    callback film-range(int, int);
+    callback photo-selected(int);
+
+    width: 100%;
+    height: 100%;
+
+    CanvasHeader {
+        z: 2;
+        caption-inset: root.integrated-titlebar && !root.rail-visible ? 3 * Metrics.caption-width : 0px;
+        back-to-grid => { root.back-to-grid(); }
+        cropping: root.cropping;
+        compare-mode <=> root.compare-mode;
+        ai-compare: root.ai-compare;
+        compare-mode-changed(arg0) => { root.compare-mode-changed(arg0); }
+        focused-view <=> root.focused-view;
+        photo-count: root.photo-count;
+        hide-panel <=> root.hide-panel;
+        hide-film <=> root.hide-film;
+        actual: root.actual;
+        zoom: root.zoom;
+        fit => { root.fit(); }
+        full-pending <=> root.full-pending;
+        has-disk-photo: root.has-disk-photo;
+        decode-stage: root.decode-stage;
+        load-original => { root.load-original(); }
+    }
+
+    CanvasView {
+        gpu-starting: root.gpu-starting;
+        cropping: root.cropping;
+        source-view: root.source-view;
+        crop-left: root.crop-left;
+        crop-right: root.crop-right;
+        crop-top: root.crop-top;
+        crop-bottom: root.crop-bottom;
+        image-aspect: root.image-aspect;
+        actual <=> root.actual;
+        preview-image: root.preview-image;
+        zoom <=> root.zoom;
+        pan-x <=> root.pan-x;
+        pan-y <=> root.pan-y;
+        compare-mode: root.compare-mode;
+        ai-compare: root.ai-compare;
+        split-position <=> root.split-position;
+        split-position-changed(arg0) => { root.split-position-changed(arg0); }
+        active-tab: root.active-tab;
+        focus-canvas => { root.focus-canvas(); }
+        fit => { root.fit(); }
+        full-pending <=> root.full-pending;
+        notice-text <=> root.notice-text;
+        notice-is-error: root.notice-is-error;
+    }
+
+    if root.photo-count > 0 && !root.hide-film && !root.focused-view && (!Workspaces.offline || Workspaces.card-total > 0) : Filmstrip {
+        active-photo-index: root.active-photo-index;
+        prev-photo-requested => { root.prev-photo-requested(); }
+        film-range(first, end) => { root.film-range(first, end); }
+        photo-items: root.photo-items;
+        photo-selected(arg0) => { root.photo-selected(arg0); }
+        photo-count: root.photo-count;
+        next-photo-requested => { root.next-photo-requested(); }
+    }
+}

@@ -1,0 +1,17 @@
+[package]
+name = "nokt-color"
+description = "L1: Deterministic linear color math, tone curves, and GPU uniform packing for Nokt"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+nokt-types.workspace = true
+bytemuck.workspace = true
+half.workspace = true
+moxcms = "0.8.2"
+thiserror.workspace = true

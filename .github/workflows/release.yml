@@ -1,0 +1,213 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      macos_universal:
+        description: "Build universal macOS binary (arm64 + x86_64)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Verify 6-layer dependency boundaries (AGENTS.md §1)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for crate in nokt-types nokt-color nokt-raw nokt-ai nokt-gpu nokt-state; do
+            if cargo tree -p "$crate" | grep -E '\bslint\b'; then
+              echo "ERROR: $crate must not depend on slint!"
+              exit 1
+            fi
+          done
+          for crate in nokt-types nokt-color nokt-raw nokt-ai nokt-state; do
+            if cargo tree -p "$crate" | grep -E '\bwgpu\b'; then
+              echo "ERROR: $crate must not depend on wgpu!"
+              exit 1
+            fi
+          done
+          if cargo tree -p nokt-ai | grep -E '\b(nokt-raw|nokt-gpu|nokt-state)\b'; then
+            echo "ERROR: nokt-ai (L2) must not depend on nokt-raw, nokt-gpu, or nokt-state!"
+            exit 1
+          fi
+          if cargo tree -p nokt-app --depth 1 | grep -E '\bnokt-ai\b'; then
+            echo "ERROR: nokt-app (L5) must not directly depend on nokt-ai!"
+            exit 1
+          fi
+
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run workspace tests
+        run: cargo test --workspace
+
+  package-windows:
+    name: Package Windows x64
+    needs: verify
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Import Authenticode certificate (optional)
+        id: import-cert
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_PFX_BASE64) -or [string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_PASSWORD)) {
+            Write-Host 'No Windows signing certificate configured; producing unsigned artifacts.'
+            exit 0
+          }
+          $pfxPath = Join-Path $env:RUNNER_TEMP 'nokt-sign.pfx'
+          [System.IO.File]::WriteAllBytes($pfxPath, [System.Convert]::FromBase64String($env:WINDOWS_CERT_PFX_BASE64))
+          $secure = ConvertTo-SecureString -String $env:WINDOWS_CERT_PASSWORD -AsPlainText -Force
+          $cert = Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation Cert:\CurrentUser\My -Password $secure
+          Remove-Item -LiteralPath $pfxPath -Force
+          "thumbprint=$($cert.Thumbprint)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Build and package Windows portable ZIP & installer
+        shell: pwsh
+        env:
+          SIGN_THUMBPRINT: ${{ steps.import-cert.outputs.thumbprint }}
+        run: |
+          $pkgArgs = @{ BuildInstaller = $true }
+          if (-not [string]::IsNullOrWhiteSpace($env:SIGN_THUMBPRINT)) {
+            $pkgArgs['SignCertThumbprint'] = $env:SIGN_THUMBPRINT
+          }
+          & .\tools\packaging\package-windows.ps1 @pkgArgs
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nokt-windows-x64
+          path: |
+            dist/*.zip
+            dist/*.exe
+            dist/*.sha256
+
+  package-macos:
+    name: Package macOS
+    needs: verify
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ inputs.macos_universal && 'aarch64-apple-darwin,x86_64-apple-darwin' || 'aarch64-apple-darwin' }}
+
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Import Apple signing certificate (optional)
+        env:
+          APPLE_SIGN_CERT_P12_BASE64: ${{ secrets.APPLE_SIGN_CERT_P12_BASE64 }}
+          APPLE_SIGN_CERT_PASSWORD: ${{ secrets.APPLE_SIGN_CERT_PASSWORD }}
+        run: |
+          if [[ -z "${APPLE_SIGN_CERT_P12_BASE64:-}" || -z "${APPLE_SIGN_CERT_PASSWORD:-}" ]]; then
+            echo "No Apple signing certificate configured; producing ad-hoc signed app."
+            exit 0
+          fi
+          KEYCHAIN_PATH="${RUNNER_TEMP}/nokt-signing.keychain-db"
+          KEYCHAIN_PASS="$(uuidgen)"
+          CERT_PATH="${RUNNER_TEMP}/nokt-cert.p12"
+          echo "${APPLE_SIGN_CERT_P12_BASE64}" | base64 --decode > "${CERT_PATH}"
+          security create-keychain -p "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
+          security set-keychain-settings -lut 21600 "${KEYCHAIN_PATH}"
+          security unlock-keychain -p "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
+          security import "${CERT_PATH}" -P "${APPLE_SIGN_CERT_PASSWORD}" -A -t cert -f pkcs12 -k "${KEYCHAIN_PATH}"
+          security set-key-partition-list -S apple-tool:,apple: -k "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
+          security list-keychain -d user -s "${KEYCHAIN_PATH}"
+          rm -f "${CERT_PATH}"
+
+      - name: Build and package macOS .app & .dmg
+        env:
+          APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          chmod +x tools/packaging/package-macos.sh
+          ARGS=(--target "${{ inputs.macos_universal && 'universal' || 'aarch64-apple-darwin' }}")
+          if [[ -n "${APPLE_SIGN_IDENTITY:-}" && -n "${APPLE_ID:-}" && -n "${APPLE_TEAM_ID:-}" && -n "${APPLE_APP_PASSWORD:-}" ]]; then
+            ARGS+=(--notarize)
+          fi
+          ./tools/packaging/package-macos.sh "${ARGS[@]}"
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nokt-macos
+          path: |
+            dist/*.dmg
+            dist/*.sha256
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [package-windows, package-macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Combine SHA256SUMS
+        run: |
+          cd release-assets
+          cat *.sha256 | tr -d '\r' | sort -k2 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            release-assets/*.zip \
+            release-assets/*.exe \
+            release-assets/*.dmg \
+            release-assets/SHA256SUMS.txt \
+            --title "Nokt ${GITHUB_REF_NAME}" \
+            --generate-notes

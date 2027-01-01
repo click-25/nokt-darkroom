@@ -1,0 +1,208 @@
+import { Palette, TypeScale, Metrics } from "theme.slint";
+import { L10n } from "l10n.slint";
+import { GhostButton } from "controls.slint";
+import { Shortcuts } from "shortcut-models.slint";
+
+export component SettingsShortcutsPage inherits VerticalLayout {
+    callback focus-recorder();
+
+    vertical-stretch: 1;
+    min-height: 0px;
+    spacing: Metrics.gap;
+
+    HorizontalLayout {
+        alignment: space-between;
+        spacing: Metrics.gap;
+
+        Text {
+            horizontal-stretch: 1;
+            text: Shortcuts.recording-id != ""
+                ? (L10n.zh
+                    ? "请直接按下新的快捷键或组合键 · Esc 取消录制"
+                    : "Press any key or combination · Esc to cancel")
+                : (L10n.zh
+                    ? "点击右侧键位即可录制改键，按钮悬停提示将同步更新。"
+                    : "Click a binding to record a new key; button tooltips update live.");
+            font-size: TypeScale.caption;
+            color: Shortcuts.recording-id != "" ? Palette.accent-text : Palette.muted;
+            wrap: word-wrap;
+            vertical-alignment: center;
+        }
+
+        GhostButton {
+            label: L10n.zh ? "全部恢复默认" : "Reset All";
+            enabled: Shortcuts.has-custom;
+            clicked => {
+                Shortcuts.reset-all-bindings();
+                root.focus-recorder();
+            }
+        }
+    }
+
+    Flickable {
+        vertical-stretch: 1;
+        min-height: 0px;
+        preferred-height: 0px;
+        mouse-drag-pan-enabled: false;
+        content-width: self.width;
+        content-height: max(self.height, rows-col.preferred-height);
+
+        rows-col := VerticalLayout {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            padding-right: 6px;
+            alignment: start;
+            spacing: Metrics.compact;
+
+            for row[idx] in Shortcuts.rows : VerticalLayout {
+                spacing: Metrics.compact;
+
+                if row.show-category : VerticalLayout {
+                    spacing: Metrics.compact;
+                    if idx > 0 : Rectangle {
+                        height: 6px;
+                        background: transparent;
+                    }
+                    if idx > 0 : Rectangle {
+                        height: 1px;
+                        background: Palette.divider;
+                    }
+                    Text {
+                        text: row.category;
+                        font-size: TypeScale.caption;
+                        font-weight: 700;
+                        letter-spacing: L10n.zh ? 0px : 0.4px;
+                        color: Palette.muted;
+                    }
+                }
+
+                row-card := Rectangle {
+                    private property <bool> recording: Shortcuts.recording-id == row.id;
+                    height: 32px;
+                    border-radius: Metrics.radius;
+                    border-width: self.recording ? 1px : 0px;
+                    border-color: Palette.focus-ring;
+                    background: self.recording ? Palette.selected : Palette.bar;
+
+                    HorizontalLayout {
+                        padding-left: Metrics.gap;
+                        padding-right: Metrics.related;
+                        spacing: Metrics.related;
+                        cross-axis-alignment: center;
+
+                        Text {
+                            horizontal-stretch: 1;
+                            text: row.label;
+                            font-size: TypeScale.control;
+                            color: Palette.ink;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+
+                        key-btn := Rectangle {
+                            min-width: 112px;
+                            height: 24px;
+                            border-radius: Metrics.radius;
+                            border-width: 1px;
+                            border-color: row-card.recording ? Palette.focus-ring
+                                : row.customized ? Palette.accent
+                                : Palette.input-border;
+                            background: row-card.recording ? Palette.selected
+                                : key-ta.pressed ? Palette.pressed
+                                : key-ta.has-hover ? Palette.hover
+                                : Palette.input-bg;
+                            accessible-role: button;
+                            accessible-label: row.label + ": " + (row.binding != "" ? row.binding : (L10n.zh ? "未设置" : "Unassigned"));
+                            accessible-action-default => {
+                                if row-card.recording {
+                                    Shortcuts.cancel-recording();
+                                } else {
+                                    Shortcuts.start-recording(row.id);
+                                    root.focus-recorder();
+                                }
+                            }
+
+                            HorizontalLayout {
+                                padding-left: Metrics.gap;
+                                padding-right: Metrics.gap;
+                                alignment: center;
+
+                                Text {
+                                    text: row-card.recording
+                                        ? (L10n.zh ? "请按键…" : "Press keys…")
+                                        : row.binding != ""
+                                            ? row.binding
+                                            : (L10n.zh ? "未设置" : "Unassigned");
+                                    font-size: TypeScale.caption;
+                                    font-weight: row-card.recording || row.binding != "" ? 600 : 400;
+                                    color: row-card.recording ? Palette.accent-text
+                                        : row.binding != "" ? Palette.ink
+                                        : Palette.disabled;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            key-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    if row-card.recording {
+                                        Shortcuts.cancel-recording();
+                                    } else {
+                                        Shortcuts.start-recording(row.id);
+                                        root.focus-recorder();
+                                    }
+                                }
+                            }
+                        }
+
+                        GhostButton {
+                            dense: true;
+                            height: 22px;
+                            label: L10n.zh ? "清除" : "Clear";
+                            enabled: row.binding != "";
+                            clicked => {
+                                Shortcuts.clear-binding(row.id);
+                                root.focus-recorder();
+                            }
+                        }
+
+                        GhostButton {
+                            dense: true;
+                            height: 22px;
+                            label: L10n.zh ? "默认" : "Reset";
+                            enabled: row.customized;
+                            clicked => {
+                                Shortcuts.reset-binding(row.id);
+                                root.focus-recorder();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        height: 1px;
+        background: Palette.divider;
+    }
+
+    HorizontalLayout {
+        spacing: Metrics.gap;
+        Text {
+            horizontal-stretch: 1;
+            text: Shortcuts.status-text != ""
+                ? Shortcuts.status-text
+                : (Shortcuts.config-path != ""
+                    ? ((L10n.zh ? "配置文件：" : "Config file: ") + Shortcuts.config-path)
+                    : "");
+            font-size: TypeScale.caption;
+            color: Shortcuts.status-text != ""
+                ? (Shortcuts.status-is-error ? Palette.error : Palette.success)
+                : Palette.muted;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+    }
+}

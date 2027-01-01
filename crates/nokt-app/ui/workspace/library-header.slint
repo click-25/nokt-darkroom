@@ -1,0 +1,242 @@
+import { Palette, TypeScale, Metrics } from "../theme.slint";
+import { L10n } from "../l10n.slint";
+import { Shortcuts } from "../shortcut-models.slint";
+import { GhostButton, Tool, TabButton } from "../controls.slint";
+import { HoverHint } from "../tooltip.slint";
+import { WindowDragArea } from "../window-buttons.slint";
+import { InspectorView } from "../inspector/sections.slint";
+import { GroupingSwitch, ImportAction } from "library-sections.slint";
+import { Culling } from "culling.slint";
+import { Workspaces, WelcomeButton } from "recent.slint";
+
+component FilterChip inherits GhostButton {
+    in property <string> value;
+    in property <string> detail: root.value;
+    in property <length> limit;
+    out property <length> needed: root.value == "" ? 0px : self.width + Metrics.compact;
+    out property <length> end: self.x + (self.visible ? self.needed : 0px);
+    dense: true;
+    soft: true;
+    width: self.preferred-width;
+    visible: root.value != "" && self.x + self.width <= root.limit;
+    enabled: self.visible;
+    label: root.value + "  ×";
+    tooltip: (L10n.zh ? "移除筛选 · " : "Remove filter · ") + root.detail;
+    accessible-label: root.tooltip;
+}
+
+component FilterSummary inherits Rectangle {
+    horizontal-stretch: 1;
+    min-width: 0px;
+    preferred-width: 0px;
+    height: Metrics.button;
+    // Reserve space for the overflow shortcut before displaying any partial chip.
+    private property <length> total: rating.needed + flag.needed + color.needed
+        + format.needed + camera.needed + lens.needed - Metrics.compact;
+    private property <length> limit: self.width - (self.total > self.width ? 34px + Metrics.compact : 0px);
+    private property <int> hidden: Culling.filter-count
+        - (rating.visible ? 1 : 0) - (flag.visible ? 1 : 0) - (color.visible ? 1 : 0)
+        - (format.visible ? 1 : 0) - (camera.visible ? 1 : 0) - (lens.visible ? 1 : 0);
+
+    rating := FilterChip {
+        x: 0px;
+        limit: root.limit;
+        value: Culling.min-rating > 0 ? Culling.ratings[Culling.min-rating] : "";
+        clicked => { Culling.filter-rating(0); }
+    }
+    flag := FilterChip {
+        x: rating.end;
+        limit: root.limit;
+        value: Culling.flag != 0 ? Culling.flags[Culling.flag] : "";
+        clicked => { Culling.filter-flag(0); }
+    }
+    color := FilterChip {
+        x: flag.end;
+        limit: root.limit;
+        value: Culling.label-filter != 0 ? Culling.labels[Culling.label-filter] : "";
+        clicked => { Culling.filter-label(0); }
+    }
+    format := FilterChip {
+        x: color.end;
+        limit: root.limit;
+        value: Culling.format != 0 ? Culling.formats[Culling.format] : "";
+        clicked => { Culling.choose-format(0); }
+    }
+    camera := FilterChip {
+        x: format.end;
+        limit: root.limit;
+        value: Culling.camera == "" ? "" : (L10n.zh ? "机身" : "Camera");
+        detail: Culling.camera;
+        clicked => { Culling.choose-camera(-1); }
+    }
+    lens := FilterChip {
+        x: camera.end;
+        limit: root.limit;
+        value: Culling.lens == "" ? "" : (L10n.zh ? "镜头" : "Lens");
+        detail: Culling.lens;
+        clicked => { Culling.choose-lens(-1); }
+    }
+    if root.hidden > 0 : GhostButton {
+        x: lens.end;
+        width: 34px;
+        dense: true;
+        label: "+" + root.hidden;
+        tooltip: L10n.zh ? "查看全部筛选条件" : "Show all filters";
+        accessible-label: self.tooltip;
+        clicked => {
+            InspectorView.library-filter-closed = false;
+            if Culling.more-count > 0 { InspectorView.library-more-open = true; }
+            InspectorView.library-offset = 0px;
+        }
+    }
+}
+
+component LibraryTitle inherits Rectangle {
+    in property <bool> integrated;
+    callback toggle-maximize();
+    in property <int> photo-count;
+    in property <bool> single-view;
+    in property <bool> picking;
+    width: title.preferred-width;
+    height: Metrics.tab;
+
+    title := HorizontalLayout {
+        spacing: Metrics.row-gap;
+        cross-axis-alignment: center;
+        Text {
+            text: L10n.mode-library;
+            font-size: TypeScale.title;
+            font-weight: 600;
+            color: Palette.ink;
+        }
+        Text {
+            text: Culling.indexing && Workspaces.card-total > root.photo-count
+                ? (L10n.zh ? "正在读取 " : "Loading ") + root.photo-count + " / " + Workspaces.card-total
+                : root.photo-count + (!L10n.zh && root.photo-count == 1 ? " photo" : L10n.photos-unit);
+            font-size: TypeScale.control;
+            color: Palette.muted;
+        }
+    }
+    title-area := WindowDragArea {
+        enabled: root.integrated;
+        toggle-maximize => { root.toggle-maximize(); }
+    }
+    HoverHint {
+        active: title-area.hovered && !root.picking;
+        label: root.single-view
+            ? (L10n.zh ? "Esc 返回图库    Enter 进入暗房" : "Esc for grid    Enter to develop")
+            : (L10n.zh ? "单击选中，双击查看单张" : "Click to select, double-click for single view")
+                + (Shortcuts.toggle-library == "" ? "" : (L10n.zh ? "    切换视图" : "    Switch views"));
+        shortcut: root.single-view ? "" : Shortcuts.toggle-library;
+        anchor-x: root.absolute-position.x;
+        anchor-y: root.absolute-position.y;
+        anchor-w: root.width;
+        anchor-h: root.height;
+    }
+}
+
+export component LibraryHeader inherits HorizontalLayout {
+    in property <bool> integrated;
+    callback toggle-maximize();
+    in property <int> photo-count;
+    in-out property <bool> single-view;
+    in-out property <bool> picking;
+    in property <bool> busy;
+    in property <int> targets;
+    in property <int> decode-stage;
+    in property <int> density;
+    callback resize-grid(int);
+    callback clear-targets();
+    callback sync-targets();
+    private property <bool> show-import: !root.single-view && !root.picking && !Workspaces.import-latest && Workspaces.show-import;
+    private property <bool> compact-import: root.show-import && root.width < 824px;
+
+    height: Metrics.titlebar;
+    padding-left: Metrics.inset + Metrics.related;
+    padding-right: Metrics.inset;
+    spacing: Metrics.gap;
+    cross-axis-alignment: center;
+
+    if root.single-view : Tool {
+        glyph: @image-url("../icons/ChevronLeft.svg");
+        label: L10n.back-to-grid;
+        shortcut: "Esc";
+        clicked => { root.single-view = false; }
+    }
+    if !root.compact-import || Workspaces.scope < 0 : LibraryTitle {
+        integrated: root.integrated;
+        toggle-maximize => { root.toggle-maximize(); }
+        photo-count: root.photo-count;
+        single-view: root.single-view;
+        picking: root.picking;
+    }
+    if !root.single-view && !root.picking && Workspaces.scope >= 0 : batch := WelcomeButton {
+        label: Workspaces.scope == 0 ? (L10n.zh ? "首次打开" : "First visit")
+            : (L10n.zh ? "批次 " : "Batch ") + Workspaces.scope;
+        accessible-label: (L10n.zh ? "清除批次限制 " : "Clear batch filter ") + self.label;
+        height: Metrics.button;
+        width: body.preferred-width;
+        enabled: !root.busy && !Workspaces.loading;
+        clicked => { Workspaces.choose-batch(-1); }
+        background: self.hovered && self.enabled ? Palette.hover : Palette.selected;
+        body := HorizontalLayout {
+            padding-left: Metrics.gap;
+            padding-right: Metrics.related;
+            cross-axis-alignment: center;
+            spacing: Metrics.related;
+            Text {
+                text: batch.label;
+                font-size: TypeScale.control;
+                color: !batch.enabled ? Palette.disabled : Palette.accent-text;
+            }
+            Image {
+                width: Metrics.section;
+                source: @image-url("../icons/Close.svg");
+                colorize: batch.enabled ? Palette.body : Palette.disabled;
+            }
+        }
+    }
+    FilterSummary {}
+    if root.show-import : ImportAction {
+        busy: root.busy;
+        compact: root.compact-import && Workspaces.import-total >= 1000;
+    }
+    if !root.single-view && !root.picking : GroupingSwitch {
+        busy: root.busy;
+    }
+    if !root.single-view : GhostButton {
+        label: root.picking ? (L10n.zh ? "退出多选" : "Done") : (L10n.zh ? "多选" : "Select");
+        active: root.picking;
+        enabled: !root.busy;
+        clicked => { root.picking = !root.picking; root.clear-targets(); }
+    }
+    if !root.single-view && root.picking : GhostButton {
+        label: (L10n.zh ? "同步调整到 " : "Sync to ") + root.targets + (L10n.zh ? " 张…" : "…");
+        enabled: root.targets > 0 && !root.busy && root.decode-stage == 0;
+        clicked => { root.sync-targets(); }
+    }
+    if !root.single-view : Rectangle {
+        width: 104px;
+        height: Metrics.tab;
+        border-radius: Metrics.radius + 2px;
+        background: Palette.bar;
+        HorizontalLayout {
+            padding: 2px;
+            spacing: 2px;
+            for size[i] in [L10n.small, L10n.medium, L10n.large] : TabButton {
+                quiet: true;
+                label: size;
+                accessible-label: (L10n.zh ? "缩略图大小 " : "Thumbnail size ") + size;
+                selected: root.density == i;
+                clicked => { root.resize-grid(i); }
+            }
+        }
+    }
+    Tool {
+        glyph: @image-url("../icons/ViewOptions.svg");
+        label: (L10n.zh ? "视图设置 · " : "View options · ") + Culling.orders[Culling.order]
+            + (Culling.descending ? " ↓" : " ↑") + (Culling.collapsed && Culling.format == 0 ? " · RAW+JPG" : "");
+        active: Culling.modal == 1 || Culling.order != 0 || Culling.descending || (Culling.collapsed && Culling.format == 0);
+        clicked => { Culling.modal = 1; }
+    }
+}

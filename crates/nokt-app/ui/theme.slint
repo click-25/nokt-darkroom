@@ -1,0 +1,136 @@
+// Theme mode is UI state only. It never participates in image processing,
+// display transforms, or sidecar persistence.
+export global Theme {
+    in-out property <bool> dark: true;
+    callback scheme-changed(bool);
+    changed dark => { self.scheme-changed(self.dark); }
+}
+
+// Semantic color tokens. Every control surface consumes these names rather than
+// raw shades so both themes stay coherent. Dark is the ember-on-charcoal darkroom;
+// light is ink-on-white chrome with a deliberately gray (not white) canvas.
+export global Palette {
+    out property <color> start-bg: Theme.dark ? #000000 : #ffffff;
+    out property <color> start-ink: Theme.dark ? #ffffff : #000000;
+    out property <color> start-outline: Theme.dark ? #484848 : #c9c9c9;
+    out property <color> start-well: Theme.dark ? #161616 : #f4f4f4;
+    out property <color> start-selected: Theme.dark ? #303030 : #ffffff;
+    out property <color> start-highlight: Theme.dark ? #242424 : #e8e8e8;
+    out property <color> mat: Theme.dark ? #111110 : #e4e4e4;
+    out property <color> panel: Theme.dark ? #212120 : #f8f8f8;
+    out property <color> histogram-bg: Theme.dark ? self.panel : self.start-bg;
+    out property <color> bar: Theme.dark ? #191918 : #f2f2ef;
+    out property <color> console: Theme.dark ? #1f1f1e : #f8f8f8;
+    out property <color> well: Theme.dark ? #151514 : #ededeb;
+    out property <color> surface: Theme.dark ? #2f2f2d : #ffffff;
+    out property <color> hover: Theme.dark ? #323230 : #e9e9e6;
+    out property <color> selected: Theme.dark ? #44322c : #f7e3dc;
+    out property <color> accent: Theme.dark ? #ff5139 : #c23b25;
+    out property <color> ink: Theme.dark ? #edeae1 : #1b1b19;
+    out property <color> muted: Theme.dark ? #aaa79f : #575752;
+    out property <color> subtle: Theme.dark ? #8c8982 : #70706a;
+    out property <color> body: Theme.dark ? #d8d5ce : #33332f;
+    out property <color> icon: Theme.dark ? #b9b6ae : #555550;
+    out property <color> disabled: Theme.dark ? #797872 : #8f8f89;
+    out property <color> strong: Theme.dark ? #ffffff : #0b0b0a;
+    out property <color> accent-text: Theme.dark ? #ff917e : #9f2f1c;
+    out property <color> pressed: Theme.dark ? #454440 : #dcdcd8;
+    out property <color> divider: Theme.dark ? #383835 : #e1e1dd;
+    out property <color> close-hover: #c42b35;
+    out property <color> close-pressed: #a8222c;
+    out property <color> tooltip: Theme.dark ? #393936 : #2b2b29;
+    out property <color> tooltip-key: Theme.dark ? #52524d : #444440;
+    out property <color> track: Theme.dark ? #42423f : #d2d2ce;
+    out property <color> tick: Theme.dark ? #66645f : #8c8c87;
+    out property <color> handle: Theme.dark ? #dfdcd4 : #454541;
+    out property <color> scrim: #090908aa;
+
+    // Photographic overlays stay dark in both themes so the picture underneath
+    // never changes meaning. Their foreground tokens are therefore theme-invariant.
+    out property <color> overlay: #151514dc;
+    // Photographed-surface glass controls: white frosted tint in light mode,
+    // smoked black tint in dark mode. (The wgpu renderer has no backdrop blur.)
+    out property <color> glass: Theme.dark ? #2c2b28bd : #ffffffbd;
+    out property <color> glass-hover: Theme.dark ? #41403bd4 : #fffffff0;
+    out property <color> glass-pressed: Theme.dark ? #1f1e1cd9 : #ffffffd1;
+    out property <color> glass-ink: Theme.dark ? #edeae1 : #1b1b19;
+    out property <color> glass-ink-hover: Theme.dark ? #ffffff : #0b0b0a;
+    out property <color> glass-accent: Theme.dark ? #ff917e : #9f2f1c;
+    out property <color> on-overlay: #edeae1;
+    out property <color> on-overlay-muted: #d8d5ce;
+    out property <color> overlay-success: #8ad6ad;
+    out property <color> overlay-warning: #e5be7a;
+    out property <color> grade-badge: self.overlay-success;
+    out property <color> on-grade-badge: #10251b;
+
+    // Value ramps encode luminance, not chrome: dark-to-light in both themes.
+    out property <color> ramp-dark: #111110;
+    out property <color> ramp-light: #edeae1;
+
+    out property <color> success: Theme.dark ? #8ad6ad : #1f7a4f;
+    out property <color> warning: Theme.dark ? #e5be7a : #8a5a12;
+    out property <color> error: Theme.dark ? #ffc1b5 : #b42318;
+    out property <color> error-bg: Theme.dark ? #482520f2 : #fdece9;
+    out property <color> success-bg: Theme.dark ? #182b20f2 : #e7f4ec;
+    out property <color> warning-bg: Theme.dark ? #3b2f1af2 : #fbf1dd;
+    out property <color> card: Theme.dark ? #272725 : #f7f7f4;
+    out property <color> input-bg: Theme.dark ? #171716 : #ffffff;
+    out property <color> input-border: Theme.dark ? #3a3a37 : #c9c9c4;
+    out property <color> focus-ring: Theme.dark ? #ff7a64 : #c43e27;
+    out property <color> label-red: Theme.dark ? #ff7c75 : #c63433;
+    out property <color> label-yellow: Theme.dark ? #f1cc5c : #ad7600;
+    out property <color> label-green: Theme.dark ? #68c990 : #21834e;
+    out property <color> label-blue: Theme.dark ? #72aeff : #2f68d1;
+    out property <color> label-purple: Theme.dark ? #bb92ee : #8748cd;
+}
+
+// Logical sizes. Keep image coordinates and editing handles independent of UI density.
+export global TypeScale {
+    out property <length> micro: 11px;
+    out property <length> caption: 12px;
+    out property <length> control: 13px;
+    out property <length> body: 14px;
+    out property <length> heading: 15px;
+    out property <length> title: 18px;
+    out property <length> workspace-title: 22px;
+    out property <length> start-title: 28px;
+}
+
+export global Metrics {
+    out property <length> compact: 4px;
+    out property <length> related: 6px;
+    out property <length> gap: 8px;
+    out property <length> row-gap: 10px;
+    out property <length> group: 12px;
+    out property <length> section: 16px;
+    out property <length> inset: 20px;
+    out property <length> radius: 4px;
+    out property <length> dialog-radius: 8px;
+    out property <length> button: 24px;
+    out property <length> start-button-width: 148px;
+    out property <length> start-button-height: 44px;
+    out property <length> recent-width: 512px;
+    out property <length> recent-cover: 72px;
+    out property <length> recent-row: 64px;
+    out property <length> workspace-width: 864px;
+    out property <length> workspace-detail: 360px;
+    out property <length> workspace-action: 40px;
+    out property <length> workspace-step: self.recent-row + self.compact;
+    out property <length> workspace-height: self.tool + self.inset + self.workspace-action + self.group + 6 * self.workspace-step;
+    out property <length> slider: 26px;
+    out property <length> tab: 28px;
+    out property <length> tool: 32px;
+    out property <length> hud-button: 30px;
+    out property <length> titlebar: 48px;
+    out property <length> caption-width: 44px;
+    out property <length> window-radius: 16px;
+    out property <length> photo-inset: 4px;
+    out property <length> photo-tag: 20px;
+    // Concentric with the window squircle: window-radius - photo-inset.
+    out property <length> photo-radius: 12px;
+    out property <length> rail-inset: 16px;
+    out property <length> rail-row: 34px;
+    out property <float> rail-ratio: 0.26;
+    out property <length> rail-min-width: 300px;
+    out property <length> rail-max-width: 366px;
+}

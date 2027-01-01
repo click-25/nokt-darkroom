@@ -1,0 +1,283 @@
+import { Palette, TypeScale, Metrics } from "theme.slint";
+import { L10n } from "l10n.slint";
+import { GhostButton, TogglePill, DarkroomTextField } from "controls.slint";
+import { AiSession, AiSettings } from "ai-models.slint";
+import { AiProfileForm } from "settings-ai-form.slint";
+
+export component SettingsAiPage inherits VerticalLayout {
+    private property <bool> preset-open: false;
+    vertical-stretch: 1;
+    min-height: 0px;
+    spacing: Metrics.gap;
+
+    // Main split: left saved profiles + presets, right scrollable config form
+    HorizontalLayout {
+        vertical-stretch: 1;
+        min-height: 0px;
+        spacing: Metrics.group;
+
+        // Left column: saved profiles + actions
+        Rectangle {
+            width: 184px;
+            border-radius: Metrics.radius;
+            background: Palette.bar;
+
+            VerticalLayout {
+                padding: Metrics.gap;
+                spacing: Metrics.gap;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: L10n.zh ? "连接配置" : "Profiles";
+                        font-size: TypeScale.caption;
+                        font-weight: 700;
+                        color: Palette.muted;
+                        vertical-alignment: center;
+                    }
+                    GhostButton {
+                        height: 20px;
+                        label: L10n.zh ? "+ 新建" : "+ New";
+                        clicked => { AiSettings.new-profile(); }
+                    }
+                }
+
+                Flickable {
+                    vertical-stretch: 1;
+                    min-height: 0px;
+                    preferred-height: 0px;
+                    mouse-drag-pan-enabled: false;
+                    content-width: self.width;
+                    content-height: max(self.height, profile-list.preferred-height);
+
+                    profile-list := VerticalLayout {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        spacing: Metrics.compact;
+                        alignment: start;
+
+                        if AiSettings.loading : Text {
+                            text: L10n.zh ? "后台加载配置中…" : "Loading config…";
+                            font-size: TypeScale.caption;
+                            color: Palette.muted;
+                        }
+
+                        if !AiSettings.loading && AiSettings.profiles.length == 0 : Text {
+                            text: L10n.zh
+                                ? "尚无配置。点击上方“新建”或下方预设快速填入。"
+                                : "No profiles yet. Click New or pick a preset below.";
+                            font-size: TypeScale.caption;
+                            color: Palette.muted;
+                            wrap: word-wrap;
+                        }
+
+                        for item in AiSettings.profiles : Rectangle {
+                            border-radius: Metrics.radius;
+                            background: item.id == AiSettings.editing-profile-id
+                                ? Palette.selected
+                                : (row-ta.has-hover ? Palette.hover : transparent);
+                            border-width: item.active ? 1px : 0px;
+                            border-color: Palette.accent;
+                            accessible-role: button;
+                            accessible-label: item.name;
+                            accessible-action-default => { AiSettings.select-editing-profile(item.id); }
+
+                            VerticalLayout {
+                                padding: Metrics.related;
+                                spacing: 2px;
+                                Text {
+                                    text: (item.active ? "● " : "") + item.name;
+                                    font-size: TypeScale.caption;
+                                    font-weight: item.id == AiSettings.editing-profile-id ? 600 : 400;
+                                    color: Palette.ink;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: item.subtitle;
+                                    font-size: TypeScale.caption;
+                                    color: Palette.muted;
+                                    overflow: elide;
+                                }
+                            }
+                            row-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { AiSettings.select-editing-profile(item.id); }
+                            }
+                        }
+                    }
+                }
+
+                // Profile copy/delete & preset template selector
+                VerticalLayout {
+                    spacing: Metrics.compact;
+                    if AiSettings.editing-profile-id != "" : HorizontalLayout {
+                        spacing: Metrics.compact;
+                        GhostButton {
+                            horizontal-stretch: 1;
+                            label: L10n.zh ? "复制(无密钥)" : "Duplicate";
+                            clicked => { AiSettings.duplicate-profile(); }
+                        }
+                        GhostButton {
+                            label: L10n.zh ? "删除" : "Delete";
+                            clicked => { AiSettings.delete-profile(); }
+                        }
+                    }
+                    GhostButton {
+                        label: (root.preset-open ? "▾ " : "▸ ") + (L10n.zh ? "从模板快速填入" : "Fill from preset");
+                        active: root.preset-open;
+                        clicked => { root.preset-open = !root.preset-open; }
+                    }
+                }
+            }
+        }
+
+        // Right column: scrollable preset catalog / form / global defaults
+        Flickable {
+            horizontal-stretch: 1;
+            vertical-stretch: 1;
+            min-width: 0px;
+            min-height: 0px;
+            preferred-height: 0px;
+            mouse-drag-pan-enabled: false;
+            content-width: self.width;
+            content-height: max(self.height, form-body.preferred-height);
+
+            form-body := VerticalLayout {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                padding-right: 6px;
+                alignment: start;
+                spacing: Metrics.group;
+
+                if root.preset-open : Rectangle {
+                    border-radius: Metrics.radius;
+                    background: Palette.card;
+                    VerticalLayout {
+                        padding: Metrics.gap;
+                        spacing: Metrics.compact;
+                        Text {
+                            text: L10n.zh
+                                ? "厂商/自建模板（仅填协议、基址与鉴权方式，不含虚构模型列表）"
+                                : "Templates (prefills protocol, URL & auth only; no fake model list)";
+                            font-size: TypeScale.caption;
+                            color: Palette.muted;
+                            wrap: word-wrap;
+                        }
+                        for p in AiSettings.presets : GhostButton {
+                            label: p.category + " · " + p.name;
+                            clicked => {
+                                root.preset-open = false;
+                                AiSettings.apply-preset(p.id);
+                            }
+                        }
+                    }
+                }
+
+                AiProfileForm {}
+
+                // Global Privacy & Defaults
+                Rectangle {
+                    border-radius: Metrics.radius;
+                    background: Palette.bar;
+                    VerticalLayout {
+                        padding: Metrics.gap;
+                        spacing: Metrics.gap;
+                        Text {
+                            text: L10n.zh ? "全局隐私与默认值" : "Global Privacy & Defaults";
+                            font-size: TypeScale.caption;
+                            font-weight: 700;
+                            color: Palette.muted;
+                        }
+                        Text {
+                            text: L10n.zh
+                                ? "远程端点仅收到缩放 JPEG 预览、亮度/色调统计与指令（可选下列 4 项曝光 EXIF）；原片 RAW、全分辨率图、GPS、序列号与本地路径永不外发。本机 Ollama / LM Studio 仅走回环。"
+                                : "Remote hosts receive only a resized JPEG preview, tone statistics, and your prompt (plus optional exposure EXIF below). RAW originals, full-res images, GPS, serials, and local paths are never sent.";
+                            font-size: TypeScale.caption;
+                            wrap: word-wrap;
+                            color: Palette.muted;
+                        }
+                        TogglePill {
+                            label: L10n.zh ? "发送曝光 EXIF（仅 ISO / 快门 / 光圈 / 焦距，默认关）" : "Send exposure EXIF (ISO / shutter / aperture / focal length)";
+                            checked: AiSettings.global-exif-enabled;
+                            toggled => { AiSettings.global-exif-enabled = !AiSettings.global-exif-enabled; }
+                        }
+                        TogglePill {
+                            label: L10n.zh ? "默认开启“精细复核”（最多额外 4 轮）" : "Default to Refine (up to 4 extra rounds)";
+                            checked: AiSettings.global-refine-default;
+                            toggled => { AiSettings.global-refine-default = !AiSettings.global-refine-default; }
+                        }
+                        HorizontalLayout {
+                            spacing: Metrics.compact;
+                            Text {
+                                text: L10n.zh ? "预览图长边" : "Snapshot edge";
+                                font-size: TypeScale.caption;
+                                color: Palette.body;
+                                vertical-alignment: center;
+                            }
+                            for item in [
+                                { id: 0, name: "512" },
+                                { id: 1, name: "768" },
+                                { id: 2, name: "1024" }
+                            ] : GhostButton {
+                                label: item.name;
+                                active: AiSettings.global-snapshot-edge == item.id;
+                                clicked => { AiSettings.global-snapshot-edge = item.id; }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            Text {
+                                text: L10n.zh ? "超时(s)" : "Timeout(s)";
+                                font-size: TypeScale.caption;
+                                color: Palette.body;
+                                vertical-alignment: center;
+                            }
+                            DarkroomTextField {
+                                width: 58px;
+                                text <=> AiSettings.global-timeout-secs;
+                                label: L10n.zh ? "全局超时秒数" : "Global timeout";
+                                focus-changed(f) => { AiSession.text-input-focused = f; }
+                            }
+                        }
+                        if AiSettings.config-path != "" : Text {
+                            text: (L10n.zh ? "配置文件：" : "Config file: ") + AiSettings.config-path;
+                            font-size: TypeScale.caption;
+                            color: Palette.muted;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Fixed bottom confirmation bar (always visible regardless of scroll)
+    Rectangle {
+        height: 1px;
+        background: Palette.divider;
+    }
+    HorizontalLayout {
+        spacing: Metrics.gap;
+        Text {
+            horizontal-stretch: 1;
+            text: AiSettings.status-text;
+            font-size: TypeScale.caption;
+            color: AiSettings.status-is-error ? Palette.error : Palette.success;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        GhostButton {
+            label: L10n.zh ? "保存全局默认" : "Save defaults";
+            enabled: !AiSettings.saving && AiSettings.loaded;
+            clicked => { AiSettings.save-global(); }
+        }
+        GhostButton {
+            primary: true;
+            label: AiSettings.saving
+                ? (L10n.zh ? "保存中…" : "Saving…")
+                : (L10n.zh ? "保存配置" : "Save profile");
+            enabled: !AiSettings.saving;
+            clicked => { AiSettings.save-profile(); }
+        }
+    }
+}

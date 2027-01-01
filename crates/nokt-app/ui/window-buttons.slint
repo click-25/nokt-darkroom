@@ -1,0 +1,87 @@
+import { Metrics, Palette } from "theme.slint";
+import { L10n } from "l10n.slint";
+
+// The move area must be the parent of the hover/double-click target. A separate
+// TouchArea on top would grab the press before native dragging can start.
+export component WindowDragArea inherits WindowMoveArea {
+    callback toggle-maximize();
+    out property <bool> hovered: hit.has-hover && !hit.pressed;
+
+    hit := TouchArea {
+        double-clicked => { if root.enabled { root.toggle-maximize(); } }
+    }
+}
+
+component CaptionButton inherits Rectangle {
+    in property <image> glyph;
+    in property <string> label;
+    in property <bool> closing;
+    callback clicked();
+    width: Metrics.caption-width;
+    height: Metrics.titlebar;
+    background: transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+
+    // Inset rounded pill stays cleanly inside the window's top-right squircle
+    // corner while giving all three caption buttons consistent hover/press fill.
+    Rectangle {
+        width: Metrics.tool;
+        height: Metrics.tool;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: Metrics.dialog-radius;
+        background: root.closing ? (hit.pressed ? Palette.close-pressed :
+                hit.has-hover ? Palette.close-hover : transparent) :
+            (hit.pressed ? Palette.pressed :
+                hit.has-hover ? Palette.hover : transparent);
+
+        Image {
+            width: 12px;
+            height: 12px;
+            source: root.glyph;
+            colorize: hit.has-hover || hit.pressed ? (root.closing ? Palette.on-overlay : Palette.strong) : Palette.body;
+        }
+    }
+    hit := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component WindowButtons inherits TouchArea {
+    in property <bool> restored;
+    in property <bool> auto-hide;
+    callback minimize();
+    callback toggle-maximize();
+    callback close-requested();
+    height: Metrics.titlebar;
+
+    // The editor's toolbar supplies its own drag area. The empty window has no toolbar.
+    if root.auto-hide : WindowDragArea {
+        x: 0px;
+        width: root.width - buttons.width;
+        height: 100%;
+        toggle-maximize => { root.toggle-maximize(); }
+    }
+    buttons := HorizontalLayout {
+        x: root.width - self.width;
+        width: 3 * Metrics.caption-width;
+        height: Metrics.titlebar;
+        opacity: !root.auto-hide || root.has-hover ? 1 : 0;
+        CaptionButton {
+            glyph: @image-url("icons/Minimize.svg");
+            label: L10n.zh ? "最小化" : "Minimize";
+            clicked => { root.minimize(); }
+        }
+        CaptionButton {
+            glyph: root.restored ? @image-url("icons/Maximize.svg") : @image-url("icons/Restore.svg");
+            label: root.restored ? (L10n.zh ? "最大化" : "Maximize") : (L10n.zh ? "还原" : "Restore");
+            clicked => { root.toggle-maximize(); }
+        }
+        CaptionButton {
+            glyph: @image-url("icons/Close.svg");
+            closing: true;
+            label: L10n.zh ? "关闭窗口" : "Close window";
+            clicked => { root.close-requested(); }
+        }
+    }
+}

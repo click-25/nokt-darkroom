@@ -1,0 +1,242 @@
+import { Palette, TypeScale, Metrics } from "theme.slint";
+import { L10n } from "l10n.slint";
+import { GhostButton, DarkroomTextField, TogglePill } from "controls.slint";
+import { AiSession, AiSettings, AiTestStatusRow } from "ai-models.slint";
+
+component ModelFieldRow inherits VerticalLayout {
+    in property <string> title;
+    spacing: 3px;
+    Text {
+        text: root.title;
+        font-size: TypeScale.caption;
+        font-weight: 600;
+        color: Palette.muted;
+    }
+    @children
+}
+
+component TestCard inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    in property <AiTestStatusRow> status;
+    callback trigger();
+
+    border-radius: Metrics.radius;
+    background: Palette.bar;
+    VerticalLayout {
+        padding: Metrics.gap;
+        spacing: Metrics.compact;
+        HorizontalLayout {
+            spacing: Metrics.gap;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                Text {
+                    text: root.title;
+                    font-size: TypeScale.caption;
+                    font-weight: 600;
+                    color: Palette.ink;
+                }
+                Text {
+                    text: root.hint;
+                    font-size: TypeScale.caption;
+                    color: Palette.muted;
+                    wrap: word-wrap;
+                }
+            }
+            GhostButton {
+                y: (parent.height - self.height) / 2;
+                label: root.status.running
+                    ? (L10n.zh ? "测试中…" : "Testing…")
+                    : (L10n.zh ? "运行测试" : "Run test");
+                enabled: !root.status.running && AiSettings.editing-profile-id != "";
+                clicked => { root.trigger(); }
+            }
+        }
+        if root.status.has-result : Text {
+            text: root.status.summary + (root.status.detail != "" ? " · " + root.status.detail : "");
+            font-size: TypeScale.caption;
+            color: root.status.ok ? Palette.success : Palette.error;
+            wrap: word-wrap;
+        }
+    }
+}
+
+export component AiModelAndTests inherits VerticalLayout {
+    in-out property <bool> advanced-open: false;
+    spacing: Metrics.row-gap;
+
+    // Model entry & optional list refresh
+    ModelFieldRow {
+        title: L10n.zh ? "模型 / 部署 ID（支持手填）" : "Model / Deployment ID (manual entry supported)";
+        HorizontalLayout {
+            spacing: Metrics.compact;
+            DarkroomTextField {
+                horizontal-stretch: 1;
+                text <=> AiSettings.draft-model-id;
+                label: L10n.zh ? "模型 ID" : "Model ID";
+                placeholder: L10n.zh ? "手填模型 ID，或点击右侧刷新列表" : "Enter model ID manually or refresh list";
+                focus-changed(f) => { AiSession.text-input-focused = f; }
+            }
+            GhostButton {
+                height: Metrics.tab;
+                label: AiSettings.refreshing-models
+                    ? (L10n.zh ? "刷新中…" : "Loading…")
+                    : (L10n.zh ? "刷新列表" : "Refresh");
+                enabled: !AiSettings.refreshing-models && AiSettings.editing-profile-id != "";
+                clicked => { AiSettings.refresh-models(); }
+            }
+        }
+        if AiSettings.discovered-models.length > 0 : VerticalLayout {
+            spacing: 2px;
+            Text {
+                text: L10n.zh ? "已获取列表（点击选用，不会自动覆盖当前手填）：" : "Discovered models (click to choose; never auto-overwrites):";
+                font-size: TypeScale.caption;
+                color: Palette.muted;
+            }
+            for item in AiSettings.discovered-models : GhostButton {
+                label: item.label;
+                active: item.id == AiSettings.draft-model-id;
+                clicked => { AiSettings.pick-discovered-model(item.id); }
+            }
+        }
+    }
+
+    // Foldable Advanced model/protocol options
+    GhostButton {
+        label: (root.advanced-open ? "▾ " : "▸ ") + (L10n.zh ? "高级选项（流式 / 输出格式 / 能力覆盖 / 超时 / 列表路径）" : "Advanced (Streaming / Output / Capabilities / Timeout / List URL)");
+        active: root.advanced-open;
+        clicked => { root.advanced-open = !root.advanced-open; }
+    }
+
+    if root.advanced-open : Rectangle {
+        border-radius: Metrics.radius;
+        background: Palette.bar;
+        VerticalLayout {
+            padding: Metrics.gap;
+            spacing: Metrics.gap;
+            HorizontalLayout {
+                spacing: Metrics.compact;
+                TogglePill {
+                    label: L10n.zh ? "启用流式输出" : "Streaming";
+                    checked: AiSettings.draft-streaming;
+                    toggled => { AiSettings.draft-streaming = !AiSettings.draft-streaming; }
+                }
+                Text {
+                    text: L10n.zh ? "超时(10–180s)" : "Timeout (10–180s)";
+                    font-size: TypeScale.caption;
+                    color: Palette.muted;
+                    vertical-alignment: center;
+                }
+                DarkroomTextField {
+                    width: 68px;
+                    text <=> AiSettings.draft-timeout-secs;
+                    label: L10n.zh ? "超时秒数" : "Timeout seconds";
+                    focus-changed(f) => { AiSession.text-input-focused = f; }
+                }
+            }
+            ModelFieldRow {
+                title: L10n.zh ? "结构化输出格式" : "Structured Output Mode";
+                HorizontalLayout {
+                    spacing: Metrics.compact;
+                    for item in [
+                        { id: 0, name: L10n.zh ? "自动" : "Auto" },
+                        { id: 1, name: "Schema" },
+                        { id: 2, name: L10n.zh ? "工具" : "Tool" },
+                        { id: 3, name: "JSON" },
+                        { id: 4, name: L10n.zh ? "纯文本" : "Text" }
+                    ] : GhostButton {
+                        horizontal-stretch: 1;
+                        label: item.name;
+                        active: AiSettings.draft-output-mode == item.id;
+                        clicked => { AiSettings.draft-output-mode = item.id; }
+                    }
+                }
+            }
+            ModelFieldRow {
+                title: L10n.zh ? "视觉能力覆盖" : "Vision Capability Override";
+                HorizontalLayout {
+                    spacing: Metrics.compact;
+                    for item in [
+                        { id: 0, name: L10n.zh ? "未知" : "Unknown" },
+                        { id: 3, name: L10n.zh ? "支持" : "Supported" },
+                        { id: 2, name: L10n.zh ? "不支持" : "Unsupported" }
+                    ] : GhostButton {
+                        horizontal-stretch: 1;
+                        label: item.name;
+                        active: AiSettings.draft-vision-cap == item.id || (item.id == 3 && AiSettings.draft-vision-cap == 1);
+                        clicked => { AiSettings.draft-vision-cap = item.id; }
+                    }
+                }
+            }
+            ModelFieldRow {
+                title: L10n.zh ? "结构化工具覆盖" : "Structured Tool Override";
+                HorizontalLayout {
+                    spacing: Metrics.compact;
+                    for item in [
+                        { id: 0, name: L10n.zh ? "未知" : "Unknown" },
+                        { id: 3, name: L10n.zh ? "启用" : "Allow" },
+                        { id: 2, name: L10n.zh ? "禁用" : "Disable" }
+                    ] : GhostButton {
+                        horizontal-stretch: 1;
+                        label: item.name;
+                        active: AiSettings.draft-tool-cap == item.id || (item.id == 3 && AiSettings.draft-tool-cap == 1);
+                        clicked => { AiSettings.draft-tool-cap = item.id; }
+                    }
+                }
+            }
+            ModelFieldRow {
+                title: L10n.zh ? "此模型图像长边" : "Model Image Long Edge";
+                HorizontalLayout {
+                    spacing: Metrics.compact;
+                    for item in [
+                        { id: 0, name: L10n.zh ? "随全局" : "Global" },
+                        { id: 1, name: "512 px" },
+                        { id: 2, name: "768 px" },
+                        { id: 3, name: "1024 px" }
+                    ] : GhostButton {
+                        horizontal-stretch: 1;
+                        label: item.name;
+                        active: AiSettings.draft-model-edge == item.id;
+                        clicked => { AiSettings.draft-model-edge = item.id; }
+                    }
+                }
+            }
+            ModelFieldRow {
+                title: L10n.zh ? "显式模型列表 URL（可选）" : "Explicit Model-List URL (optional)";
+                DarkroomTextField {
+                    text <=> AiSettings.draft-models-list-url;
+                    label: L10n.zh ? "模型列表 URL" : "Model list URL";
+                    placeholder: "https://gateway.example.com/v1/models";
+                    focus-changed(f) => { AiSession.text-input-focused = f; }
+                }
+            }
+        }
+    }
+
+    // Three independent user-triggered capability tests
+    ModelFieldRow {
+        title: L10n.zh ? "能力实测（按当前已保存配置执行）" : "Capability Tests (runs on saved profile)";
+        VerticalLayout {
+            spacing: Metrics.compact;
+            TestCard {
+                title: L10n.zh ? "① 端点与鉴权" : "1. Endpoint & Auth";
+                hint: L10n.zh ? "校验地址、TLS、鉴权头与基础可达性。" : "Checks address, TLS, auth header and reachability.";
+                status: AiSettings.test-endpoint;
+                trigger => { AiSettings.run-test(0); }
+            }
+            TestCard {
+                title: L10n.zh ? "② 结构化补丁（可能计费）" : "2. Structured Patch (may incur cost)";
+                hint: L10n.zh ? "发送无隐私短请求验证 JSON 调色补丁输出。" : "Sends a privacy-free prompt to verify patch output.";
+                status: AiSettings.test-patch;
+                trigger => { AiSettings.run-test(1); }
+            }
+            TestCard {
+                title: L10n.zh ? "③ 视觉色块（可能计费）" : "3. Vision Color Patch (may incur cost)";
+                hint: L10n.zh ? "发送本地随机生成色块图验证看图能力，不发用户照片。" : "Sends a synthetic local color patch (never your photos).";
+                status: AiSettings.test-vision;
+                trigger => { AiSettings.run-test(2); }
+            }
+        }
+    }
+}

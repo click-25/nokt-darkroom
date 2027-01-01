@@ -1,0 +1,268 @@
+import { Palette, TypeScale, Metrics } from "theme.slint";
+import { L10n } from "l10n.slint";
+import { GhostButton, DarkroomTextField, TogglePill } from "controls.slint";
+import { AiSession, AiSettings } from "ai-models.slint";
+import { AiModelAndTests } from "settings-ai-model.slint";
+
+component FieldRow inherits VerticalLayout {
+    in property <string> title;
+    spacing: 3px;
+    Text {
+        text: root.title;
+        font-size: TypeScale.caption;
+        font-weight: 600;
+        color: Palette.muted;
+    }
+    @children
+}
+
+export component AiProfileForm inherits VerticalLayout {
+    spacing: Metrics.row-gap;
+
+    if AiSettings.preset-note != "" : Rectangle {
+        border-radius: Metrics.radius;
+        background: Palette.bar;
+        VerticalLayout {
+            padding: Metrics.related;
+            Text {
+                text: AiSettings.preset-note;
+                font-size: TypeScale.caption;
+                color: Palette.body;
+                wrap: word-wrap;
+            }
+        }
+    }
+
+    FieldRow {
+        title: L10n.zh ? "配置名称" : "Profile Name";
+        DarkroomTextField {
+            text <=> AiSettings.draft-name;
+            label: L10n.zh ? "配置名称" : "Profile Name";
+            placeholder: L10n.zh ? "例如：本机 Ollama / OpenAI" : "e.g. Local Ollama / OpenAI";
+            focus-changed(f) => { AiSession.text-input-focused = f; }
+        }
+    }
+
+    FieldRow {
+        title: L10n.zh ? "请求协议" : "Protocol";
+        VerticalLayout {
+            spacing: Metrics.compact;
+            HorizontalLayout {
+                spacing: Metrics.compact;
+                for item in [
+                    { id: 0, name: "OpenAI Chat" },
+                    { id: 1, name: "Responses" },
+                    { id: 2, name: "Anthropic" }
+                ] : GhostButton {
+                    horizontal-stretch: 1;
+                    label: item.name;
+                    active: AiSettings.draft-protocol == item.id;
+                    clicked => { AiSettings.draft-protocol = item.id; }
+                }
+            }
+            HorizontalLayout {
+                spacing: Metrics.compact;
+                for item in [
+                    { id: 3, name: "Gemini" },
+                    { id: 4, name: "Ollama" },
+                    { id: 5, name: "LM Studio" }
+                ] : GhostButton {
+                    horizontal-stretch: 1;
+                    label: item.name;
+                    active: AiSettings.draft-protocol == item.id;
+                    clicked => { AiSettings.draft-protocol = item.id; }
+                }
+            }
+            HorizontalLayout {
+                spacing: Metrics.compact;
+                for item in [
+                    { id: 6, name: "Bedrock" },
+                    { id: 7, name: "Azure OpenAI" },
+                    { id: 8, name: "Vertex Gemini" }
+                ] : GhostButton {
+                    horizontal-stretch: 1;
+                    label: item.name;
+                    active: AiSettings.draft-protocol == item.id;
+                    clicked => { AiSettings.draft-protocol = item.id; }
+                }
+            }
+        }
+    }
+
+    FieldRow {
+        title: L10n.zh ? "端点模式与地址" : "Endpoint Mode & URL";
+        HorizontalLayout {
+            spacing: Metrics.compact;
+            GhostButton {
+                horizontal-stretch: 1;
+                label: L10n.zh ? "服务基址" : "Base URL";
+                active: AiSettings.draft-endpoint-mode == 0;
+                clicked => { AiSettings.draft-endpoint-mode = 0; }
+            }
+            GhostButton {
+                horizontal-stretch: 1;
+                label: L10n.zh ? "完整请求 URL" : "Full Request URL";
+                active: AiSettings.draft-endpoint-mode == 1;
+                clicked => { AiSettings.draft-endpoint-mode = 1; }
+            }
+        }
+        DarkroomTextField {
+            text <=> AiSettings.draft-base-url;
+            label: L10n.zh ? "服务地址" : "Endpoint URL";
+            placeholder: AiSettings.draft-endpoint-mode == 1
+                ? "https://gateway.example.com/v1/chat/completions"
+                : "https://api.openai.com/v1";
+            focus-changed(f) => { AiSession.text-input-focused = f; }
+        }
+    }
+
+    if AiSettings.draft-protocol == 7 : VerticalLayout {
+        spacing: Metrics.related;
+        FieldRow {
+            title: L10n.zh ? "Azure 路由模式" : "Azure Route Style";
+            HorizontalLayout {
+                spacing: Metrics.compact;
+                GhostButton { horizontal-stretch: 1; label: "v1 Chat"; active: AiSettings.draft-azure-style == 0; clicked => { AiSettings.draft-azure-style = 0; } }
+                GhostButton { horizontal-stretch: 1; label: "v1 Responses"; active: AiSettings.draft-azure-style == 1; clicked => { AiSettings.draft-azure-style = 1; } }
+                GhostButton { horizontal-stretch: 1; label: "Legacy"; active: AiSettings.draft-azure-style == 2; clicked => { AiSettings.draft-azure-style = 2; } }
+            }
+        }
+        if AiSettings.draft-azure-style == 2 : FieldRow {
+            title: "api-version";
+            DarkroomTextField {
+                text <=> AiSettings.draft-api-version;
+                label: "Azure api-version";
+                placeholder: "2024-10-21";
+                focus-changed(f) => { AiSession.text-input-focused = f; }
+            }
+        }
+    }
+
+    if AiSettings.draft-protocol == 8 : HorizontalLayout {
+        spacing: Metrics.compact;
+        FieldRow {
+            horizontal-stretch: 1;
+            title: L10n.zh ? "项目 ID" : "Project ID";
+            DarkroomTextField {
+                text <=> AiSettings.draft-vertex-project;
+                label: "Vertex Project";
+                focus-changed(f) => { AiSession.text-input-focused = f; }
+            }
+        }
+        FieldRow {
+            horizontal-stretch: 1;
+            title: L10n.zh ? "区域" : "Region";
+            DarkroomTextField {
+                text <=> AiSettings.draft-vertex-region;
+                label: "Vertex Region";
+                focus-changed(f) => { AiSession.text-input-focused = f; }
+            }
+        }
+        FieldRow {
+            width: 96px;
+            title: "Publisher";
+            DarkroomTextField {
+                text <=> AiSettings.draft-vertex-publisher;
+                label: "Vertex Publisher";
+                focus-changed(f) => { AiSession.text-input-focused = f; }
+            }
+        }
+    }
+
+    FieldRow {
+        title: L10n.zh ? "鉴权与凭据" : "Authentication & Credential";
+        HorizontalLayout {
+            spacing: Metrics.compact;
+            for item in [
+                { id: 0, name: L10n.zh ? "无密钥" : "None" },
+                { id: 1, name: L10n.zh ? "本机令牌" : "Local" },
+                { id: 2, name: "Bearer" },
+                { id: 3, name: "x-api-key" }
+            ] : GhostButton {
+                horizontal-stretch: 1;
+                label: item.name;
+                active: AiSettings.draft-auth == item.id;
+                clicked => { AiSettings.draft-auth = item.id; }
+            }
+        }
+        HorizontalLayout {
+            spacing: Metrics.compact;
+            for item in [
+                { id: 4, name: "api-key" },
+                { id: 5, name: "x-goog-api-key" },
+                { id: 6, name: L10n.zh ? "自定义头" : "Custom header" }
+            ] : GhostButton {
+                horizontal-stretch: 1;
+                label: item.name;
+                active: AiSettings.draft-auth == item.id;
+                clicked => { AiSettings.draft-auth = item.id; }
+            }
+        }
+        if AiSettings.draft-auth == 6 : DarkroomTextField {
+            text <=> AiSettings.draft-custom-header;
+            label: L10n.zh ? "自定义鉴权头名称" : "Custom auth header";
+            placeholder: "X-Custom-Auth";
+            focus-changed(f) => { AiSession.text-input-focused = f; }
+        }
+        if AiSettings.draft-auth != 0 : VerticalLayout {
+            spacing: Metrics.compact;
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: AiSettings.draft-secret-state-label;
+                    font-size: TypeScale.caption;
+                    color: AiSettings.draft-has-secret ? Palette.success : Palette.muted;
+                    vertical-alignment: center;
+                }
+                HorizontalLayout {
+                    spacing: Metrics.compact;
+                    if AiSettings.draft-has-secret : GhostButton {
+                        height: 20px;
+                        label: L10n.zh ? "清除密钥" : "Delete key";
+                        clicked => { AiSettings.clear-secret(); }
+                    }
+                    if AiSettings.draft-remember-secret && AiSettings.draft-has-secret : GhostButton {
+                        height: 20px;
+                        label: L10n.zh ? "取消记住" : "Unremember";
+                        clicked => { AiSettings.unremember-secret(); }
+                    }
+                }
+            }
+            DarkroomTextField {
+                text <=> AiSettings.draft-secret-input;
+                password: true;
+                label: L10n.zh ? "输入新密钥（不回显已存值）" : "Enter new API key (never echoed)";
+                placeholder: AiSettings.draft-has-secret
+                    ? (L10n.zh ? "留空保持现有密钥；输入新值将替换" : "Leave blank to keep stored key; type to replace")
+                    : (L10n.zh ? "输入密钥（默认仅本次会话有效）" : "Enter secret (session-only by default)");
+                focus-changed(f) => { AiSession.text-input-focused = f; }
+            }
+            HorizontalLayout {
+                spacing: Metrics.compact;
+                TogglePill {
+                    label: L10n.zh ? "记住到系统凭据库" : "Remember in OS keyring";
+                    checked: AiSettings.draft-remember-secret;
+                    enabled: AiSettings.keyring-available;
+                    toggled => { AiSettings.draft-remember-secret = !AiSettings.draft-remember-secret; }
+                }
+                DarkroomTextField {
+                    horizontal-stretch: 1;
+                    text <=> AiSettings.draft-env-var;
+                    label: L10n.zh ? "显式绑定环境变量名" : "Explicit env var name";
+                    placeholder: L10n.zh ? "可选环境变量名，如 OPENAI_API_KEY" : "Optional env var, e.g. OPENAI_API_KEY";
+                    focus-changed(f) => { AiSession.text-input-focused = f; }
+                }
+            }
+            if !AiSettings.keyring-available : Text {
+                text: L10n.zh
+                    ? "当前系统凭据库不可用，密钥仅保留在本次会话内存或使用环境变量。"
+                    : "OS keyring unavailable; secrets remain session-only or use an env var.";
+                font-size: TypeScale.caption;
+                color: Palette.warning;
+                wrap: word-wrap;
+            }
+        }
+    }
+
+    AiModelAndTests {}
+}

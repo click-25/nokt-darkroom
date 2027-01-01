@@ -1,0 +1,188 @@
+import { FoldSection, InspectorView } from "sections.slint";
+import { Palette, TypeScale, Metrics } from "../theme.slint";
+import { DarkroomSlider } from "../slider.slint";
+import { L10n } from "../l10n.slint";
+import { Parameter } from "../models.slint";
+import { GhostButton } from "../controls.slint";
+import { DetailControls, EditActions } from "bindings.slint";
+import { DefringeControls, GrainControls, RepairControls } from "retouch.slint";
+
+export component DetailPanel inherits VerticalLayout {
+
+    spacing: Metrics.group;
+    padding-bottom: Metrics.group;
+    RepairControls {}
+    Text {
+        text: L10n.zh ? "建议在 1:1 原图下判断降噪和锐化效果。" : "Check noise and sharpness at 1:1.";
+        wrap: word-wrap; font-size: TypeScale.caption; color: Palette.subtle;
+    }
+    FoldSection {
+        title: L10n.zh ? "质感" : "Presence";
+        separated: false;
+        closed <=> InspectorView.texture-closed;
+        DarkroomSlider {
+            title: L10n.zh ? "清晰度" : "Clarity";
+            minimum: -100; maximum: 100; neutral: 0;
+            value <=> DetailControls.detail-clarity;
+            value-text: round(self.value * 1) / 1 + "";
+            edited(v) => { EditActions.param-changed(Parameter.detail-clarity, v); }
+            committed => { EditActions.edit-committed(); }
+            reset-requested => { EditActions.param-reset(Parameter.detail-clarity); }
+        }
+        DarkroomSlider {
+            title: L10n.zh ? "纹理" : "Texture";
+            minimum: -100; maximum: 100; neutral: 0;
+            value <=> DetailControls.detail-texture;
+            value-text: round(self.value * 1) / 1 + "";
+            edited(v) => { EditActions.param-changed(Parameter.detail-texture, v); }
+            committed => { EditActions.edit-committed(); }
+            reset-requested => { EditActions.param-reset(Parameter.detail-texture); }
+        }
+        DarkroomSlider {
+            title: L10n.zh ? "去雾" : "Dehaze";
+            minimum: -100; maximum: 100; neutral: 0;
+            value <=> DetailControls.detail-dehaze;
+            value-text: round(self.value * 1) / 1 + "";
+            edited(v) => { EditActions.param-changed(Parameter.detail-dehaze, v); }
+            committed => { EditActions.edit-committed(); }
+            reset-requested => { EditActions.param-reset(Parameter.detail-dehaze); }
+        }
+    }
+    GrainControls {}
+    FoldSection {
+        title: L10n.zh ? "降噪" : "Noise reduction";
+        closed <=> InspectorView.noise-closed;
+        DarkroomSlider {
+            title: L10n.zh ? "明度" : "Luminance";
+            minimum: 0; maximum: 100; neutral: 0;
+            value <=> DetailControls.detail-luma-noise;
+            value-text: round(self.value * 1) / 1 + "";
+            edited(v) => { EditActions.param-changed(Parameter.detail-luma-noise, v); }
+            committed => { EditActions.edit-committed(); }
+            reset-requested => { EditActions.param-reset(Parameter.detail-luma-noise); }
+        }
+        DarkroomSlider {
+            title: L10n.zh ? "彩色噪点" : "Color noise";
+            minimum: 0; maximum: 100; neutral: 0;
+            value <=> DetailControls.detail-color-noise;
+            value-text: round(self.value * 1) / 1 + "";
+            edited(v) => { EditActions.param-changed(Parameter.detail-color-noise, v); }
+            committed => { EditActions.edit-committed(); }
+            reset-requested => { EditActions.param-reset(Parameter.detail-color-noise); }
+        }
+    }
+    FoldSection {
+        title: L10n.zh ? "锐化" : "Sharpening";
+        closed <=> InspectorView.sharpen-closed;
+        DarkroomSlider {
+            title: L10n.zh ? "数量" : "Amount";
+            minimum: 0; maximum: 150; neutral: 0;
+            value <=> DetailControls.detail-amount;
+            value-text: round(self.value * 1) / 1 + "";
+            edited(v) => { EditActions.param-changed(Parameter.detail-amount, v); }
+            committed => { EditActions.edit-committed(); }
+            reset-requested => { EditActions.param-reset(Parameter.detail-amount); }
+        }
+        DarkroomSlider {
+            title: L10n.zh ? "半径" : "Radius";
+            minimum: 0.5; maximum: 3; neutral: 1;
+            value <=> DetailControls.detail-radius;
+            value-text: round(self.value * 10) / 10 + " px";
+            edited(v) => { EditActions.param-changed(Parameter.detail-radius, v); }
+            committed => { EditActions.edit-committed(); }
+            reset-requested => { EditActions.param-reset(Parameter.detail-radius); }
+        }
+        DarkroomSlider {
+            title: L10n.zh ? "细节" : "Detail";
+            minimum: 0; maximum: 100; neutral: 25;
+            value <=> DetailControls.detail-detail;
+            value-text: round(self.value * 1) / 1 + "";
+            edited(v) => { EditActions.param-changed(Parameter.detail-detail, v); }
+            committed => { EditActions.edit-committed(); }
+            reset-requested => { EditActions.param-reset(Parameter.detail-detail); }
+        }
+        DarkroomSlider {
+            title: L10n.zh ? "蒙版" : "Masking";
+            minimum: 0; maximum: 100; neutral: 0;
+            value <=> DetailControls.detail-masking;
+            value-text: round(self.value * 1) / 1 + "";
+            edited(v) => { EditActions.param-changed(Parameter.detail-masking, v); }
+            committed => { EditActions.edit-committed(); }
+            reset-requested => { EditActions.param-reset(Parameter.detail-masking); }
+        }
+    }
+    FoldSection {
+        title: L10n.zh ? "镜头校正" : "Lens corrections";
+        closed <=> InspectorView.optics-closed;
+        DarkroomSlider {
+            title: L10n.zh ? "红青色差" : "Red / cyan";
+            minimum: -30; maximum: 30; neutral: 0;
+            value <=> DetailControls.optics-red;
+            value-text: round(self.value * 10) / 10 + "";
+            edited(v) => { EditActions.param-changed(Parameter.optics-red, v); }
+            committed => { EditActions.edit-committed(); }
+            reset-requested => { EditActions.param-reset(Parameter.optics-red); }
+        }
+        DarkroomSlider {
+            title: L10n.zh ? "蓝黄色差" : "Blue / yellow";
+            minimum: -30; maximum: 30; neutral: 0;
+            value <=> DetailControls.optics-blue;
+            value-text: round(self.value * 10) / 10 + "";
+            edited(v) => { EditActions.param-changed(Parameter.optics-blue, v); }
+            committed => { EditActions.edit-committed(); }
+            reset-requested => { EditActions.param-reset(Parameter.optics-blue); }
+        }
+        DefringeControls {}
+        DarkroomSlider {
+            title: L10n.zh ? "暗角补偿" : "Falloff";
+            minimum: 0; maximum: 3; neutral: 0;
+            value <=> DetailControls.optics-falloff;
+            value-text: round(self.value * 100) / 100 + " EV";
+            edited(v) => { EditActions.param-changed(Parameter.optics-falloff, v); }
+            committed => { EditActions.edit-committed(); }
+            reset-requested => { EditActions.param-reset(Parameter.optics-falloff); }
+        }
+        Text {
+            text: L10n.zh ? "径向畸变与 Lensfun 配置在裁剪面板中。" : "Distortion and Lensfun are in the crop panel.";
+            wrap: word-wrap; font-size: TypeScale.caption; color: Palette.muted;
+        }
+        if DetailControls.reconstruction : Text {
+            text: L10n.zh ? "RAW 高光重建 · 自动" : "RAW highlight reconstruction · Auto";
+            font-size: TypeScale.caption; color: Palette.muted;
+        }
+    }
+    FoldSection {
+        title: L10n.zh ? "创意 3D LUT" : "Creative 3D LUT";
+        closed <=> InspectorView.lut-closed;
+        HorizontalLayout {
+            spacing: Metrics.gap;
+            GhostButton {
+                horizontal-stretch: 1;
+                label: DetailControls.lut-name == "" ? (L10n.zh ? "载入 .cube…" : "Load .cube…") : (L10n.zh ? "更换 .cube…" : "Replace .cube…");
+                clicked => { DetailControls.choose-lut(); }
+            }
+            if DetailControls.lut-name != "" : GhostButton {
+                label: L10n.zh ? "移除" : "Remove";
+                clicked => { DetailControls.clear-lut(); }
+            }
+        }
+        if DetailControls.lut-name != "" : VerticalLayout {
+            spacing: Metrics.related;
+            Text {
+                text: DetailControls.lut-name;
+                font-size: TypeScale.caption;
+                color: Palette.muted;
+                overflow: elide;
+            }
+            DarkroomSlider {
+                title: L10n.zh ? "强度" : "Intensity";
+                value-text: DetailControls.lut-intensity-text;
+                minimum: 0; maximum: 100; neutral: 100;
+                value <=> DetailControls.lut-intensity;
+                edited(v) => { EditActions.param-changed(Parameter.lut-intensity, v); }
+                committed => { EditActions.edit-committed(); }
+                reset-requested => { EditActions.param-reset(Parameter.lut-intensity); }
+            }
+        }
+    }
+}

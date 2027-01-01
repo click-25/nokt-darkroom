@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+  # Omit debug symbols in CI while retaining debug assertions and overflow checks.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+
+jobs:
+  check-test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Verify 6-layer dependency boundaries (AGENTS.md §1)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for crate in nokt-types nokt-color nokt-raw nokt-ai nokt-gpu nokt-state; do
+            if cargo tree -p "$crate" | grep -E '\bslint\b'; then
+              echo "ERROR: $crate must not depend on slint!"
+              exit 1
+            fi
+          done
+          for crate in nokt-types nokt-color nokt-raw nokt-ai nokt-state; do
+            if cargo tree -p "$crate" | grep -E '\bwgpu\b'; then
+              echo "ERROR: $crate must not depend on wgpu!"
+              exit 1
+            fi
+          done
+          if cargo tree -p nokt-ai | grep -E '\b(nokt-raw|nokt-gpu|nokt-state)\b'; then
+            echo "ERROR: nokt-ai (L2) must not depend on nokt-raw, nokt-gpu, or nokt-state!"
+            exit 1
+          fi
+          if cargo tree -p nokt-app --depth 1 | grep -E '\bnokt-ai\b'; then
+            echo "ERROR: nokt-app (L5) must not directly depend on nokt-ai!"
+            exit 1
+          fi
+
+      - name: Run Clippy (all targets, deny warnings)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run workspace tests
+        run: cargo test --workspace

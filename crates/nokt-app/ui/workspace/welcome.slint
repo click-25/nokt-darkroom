@@ -1,0 +1,261 @@
+import { WorkspaceManager } from "manager.slint";
+import { UiLabel } from "../controls.slint";
+import { AllWorkspacesLink, WelcomeButton, RecentWorkspaces, WorkspaceCover, Workspaces, WorkspaceRow } from "recent.slint";
+import { L10n } from "../l10n.slint";
+import { Shortcuts } from "../shortcut-models.slint";
+import { SquircleSurface } from "../squircle.slint";
+import { Metrics, Palette, TypeScale } from "../theme.slint";
+
+component OpenButton inherits WelcomeButton {
+    in property <image> glyph;
+    in property <bool> primary;
+    private property <color> ink: root.primary ? Palette.start-bg : Palette.start-ink;
+    width: (Metrics.recent-width - Metrics.group) / 2;
+    height: Metrics.start-button-height;
+    border-radius: Metrics.dialog-radius;
+    border-width: root.primary ? 0px : 1px;
+    border-color: root.hovered ? Palette.start-ink : Palette.start-outline;
+    background: root.primary
+        ? Palette.start-bg.mix(Palette.start-ink, root.pressed ? 24% : root.hovered ? 12% : 0%)
+        : Palette.start-ink.mix(Palette.start-bg, root.pressed ? 16% : root.hovered ? 8% : 0%);
+
+    HorizontalLayout {
+        alignment: center;
+        cross-axis-alignment: center;
+        spacing: Metrics.gap;
+        Image {
+            width: Metrics.section;
+            height: Metrics.section;
+            source: root.glyph;
+            colorize: root.ink;
+        }
+        UiLabel {
+            text: root.label;
+            font-size: TypeScale.body;
+            font-weight: 500;
+            color: root.ink;
+        }
+    }
+}
+
+component ConnectedMedia inherits VerticalLayout {
+    in property <bool> history;
+    private property <int> index;
+    private property <int> count: Workspaces.connected.length;
+    changed count => { root.index = 0; }
+    private property <WorkspaceRow> card: Workspaces.connected[min(index, count - 1)];
+    private property <bool> current: Workspaces.picker-open && card.key != "" && card.key == Workspaces.current-key;
+    private property <bool> resume-first: root.card.resume-first && !root.current;
+    private property <string> resume-label: L10n.zh ? "继续上次" : "Resume";
+    private property <string> browse-label: root.card.added > 0
+        ? (L10n.zh ? "查看新增 " + root.card.added + " 张" : "View " + root.card.added + " new")
+        : (L10n.zh ? "浏览整卡" : "Browse card");
+    spacing: Metrics.gap;
+    HorizontalLayout {
+        height: Metrics.tab;
+        spacing: Metrics.gap;
+        cross-axis-alignment: center;
+        Rectangle {
+            width: Metrics.related;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: Palette.success;
+        }
+        UiLabel {
+            text: L10n.zh ? "已连接" : "Connected";
+            color: Palette.muted;
+            font-size: TypeScale.control;
+        }
+        if root.count > 1 : WelcomeButton {
+            height: Metrics.tab;
+            width: Metrics.start-button-width;
+            label: L10n.zh ? "下一张存储卡" : "Next memory card";
+            enabled: !Workspaces.loading;
+            background: self.hovered && self.enabled ? Palette.start-well : transparent;
+            clicked => { root.index = mod(root.index + 1, root.count); }
+            UiLabel {
+                text: (L10n.zh ? "切换存储卡  " : "Next card  ") + (root.index + 1) + " / " + root.count;
+                color: Palette.body;
+                font-size: TypeScale.control;
+                horizontal-alignment: center;
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        if root.history : AllWorkspacesLink {}
+    }
+    Rectangle {
+        height: Metrics.recent-row + Metrics.gap;
+        border-radius: Metrics.dialog-radius;
+        background: Palette.start-well;
+        HorizontalLayout {
+            padding: Metrics.compact;
+            spacing: Metrics.compact;
+            cross-axis-alignment: center;
+            WelcomeButton {
+                height: Metrics.recent-row;
+                horizontal-stretch: 1;
+                label: root.card.name + " · " + action.text + " · " + root.card.folder;
+                enabled: !Workspaces.loading;
+                background: !self.enabled ? transparent : self.pressed ? Palette.pressed
+                    : self.hovered ? Palette.start-highlight : transparent;
+                clicked => {
+                    if root.resume-first { Workspaces.resume(root.card.key); }
+                    else { Workspaces.open-card(root.card.device); }
+                }
+                HorizontalLayout {
+                    padding: Metrics.gap;
+                    padding-right: L10n.zh ? Metrics.inset : Metrics.group;
+                    spacing: Metrics.group;
+                    cross-axis-alignment: center;
+                    WorkspaceCover { entry: root.card; }
+                    VerticalLayout {
+                        min-width: 0px;
+                        horizontal-stretch: 1;
+                        spacing: Metrics.compact;
+                        UiLabel {
+                            text: root.card.name;
+                            color: Palette.start-ink;
+                            font-size: TypeScale.heading;
+                            font-weight: 500;
+                            min-width: 0px;
+                            overflow: elide;
+                        }
+                        UiLabel {
+                            text: (root.card.resume-first ? root.card.last-photo : root.card.folder)
+                                + "  ·  " + root.card.count + (L10n.zh ? " 张" : " total");
+                            color: Palette.muted;
+                            font-size: TypeScale.caption;
+                            min-width: 0px;
+                            overflow: elide;
+                        }
+                    }
+                    action := UiLabel {
+                        text: root.resume-first ? root.resume-label : root.browse-label;
+                        color: root.card.added > 0 ? Palette.accent-text : Palette.start-ink;
+                        font-size: TypeScale.control;
+                        font-weight: 500;
+                    }
+                }
+            }
+            if root.card.key != "" && !root.current : HorizontalLayout {
+                spacing: Metrics.compact;
+                cross-axis-alignment: center;
+                Rectangle { width: 1px; height: Metrics.section; background: Palette.start-outline; }
+                WelcomeButton {
+                    width: Metrics.recent-cover + Metrics.inset;
+                    height: Metrics.recent-row;
+                    label: root.resume-first ? root.browse-label : root.resume-label;
+                    enabled: !Workspaces.loading;
+                    background: !self.enabled ? transparent : self.pressed ? Palette.pressed
+                        : self.hovered ? Palette.start-highlight : transparent;
+                    clicked => {
+                        if root.resume-first { Workspaces.open-card(root.card.device); }
+                        else { Workspaces.resume(root.card.key); }
+                    }
+                    UiLabel {
+                        text: parent.label;
+                        color: Palette.body;
+                        horizontal-alignment: center;
+                        font-size: TypeScale.control;
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component WelcomeView inherits SquircleSurface {
+    in property <string> notice;
+    private property <bool> history: Workspaces.folders.length + Workspaces.shoots.length > 0;
+    private property <bool> connected: Workspaces.connected.length > 0;
+    callback open-photo();
+    callback open-folder();
+    paint: Palette.start-bg;
+
+    if Workspaces.managing : WorkspaceManager {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: min(parent.width - 4 * Metrics.inset, Metrics.workspace-width);
+        height: min(parent.height - 2 * (Metrics.titlebar + Metrics.section), Metrics.workspace-height);
+    }
+    if Workspaces.picker-open && !Workspaces.managing : back := WelcomeButton {
+        x: Metrics.inset;
+        y: Metrics.titlebar + Metrics.gap;
+        width: Metrics.start-button-width;
+        height: Metrics.tool;
+        label: L10n.zh ? "返回当前照片" : "Back to photo";
+        background: self.hovered ? Palette.hover : transparent;
+        clicked => { Workspaces.dismiss(); }
+        HorizontalLayout {
+            alignment: center;
+            spacing: Metrics.related;
+            Image { width: Metrics.section; source: @image-url("../icons/ChevronLeft.svg"); colorize: Palette.start-ink; }
+            UiLabel { text: back.label; color: Palette.start-ink; font-size: TypeScale.control; }
+        }
+    }
+    if !Workspaces.managing : VerticalLayout {
+        x: (root.width - self.width) / 2;
+        width: Metrics.recent-width;
+        alignment: center;
+        padding-bottom: Metrics.tool;
+        spacing: Metrics.button;
+        UiLabel {
+            text: L10n.start-title;
+            font-size: TypeScale.start-title;
+            font-weight: 500;
+            color: Palette.start-ink;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            overflow: elide;
+            min-width: 0px;
+            max-height: 3 * TypeScale.start-title;
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: Metrics.group;
+            OpenButton {
+                primary: true;
+                glyph: @image-url("../icons/FileImage.svg");
+                label: L10n.btn-open-file;
+                shortcut: Shortcuts.open-file;
+                clicked => { root.open-photo(); }
+            }
+            OpenButton {
+                glyph: @image-url("../icons/FolderOpen.svg");
+                label: L10n.btn-open-folder;
+                shortcut: Shortcuts.open-folder;
+                clicked => { root.open-folder(); }
+            }
+        }
+        VerticalLayout {
+            alignment: start;
+            spacing: Metrics.section;
+            // Reserve the first source while the mount probe is running.
+            min-height: Metrics.tab + Metrics.gap + Metrics.recent-row + Metrics.gap;
+            if root.connected : ConnectedMedia { history: root.history; }
+            if Workspaces.recent.length > 0 : RecentWorkspaces {}
+            if !root.connected && Workspaces.recent.length == 0 : HorizontalLayout {
+                alignment: center;
+                if root.history : AllWorkspacesLink {}
+                if !root.history : UiLabel {
+                    text: L10n.zh ? "插入存储卡后，可以直接查看照片。" : "Connect a memory card to browse its photos.";
+                    color: Palette.muted;
+                    font-size: TypeScale.control;
+                }
+            }
+        }
+    }
+    if Workspaces.loading || Workspaces.problem != "" || root.notice != "" : UiLabel {
+        x: Metrics.inset;
+        y: parent.height - Metrics.start-button-height - Metrics.gap;
+        width: parent.width - 2 * Metrics.inset;
+        height: Metrics.start-button-height;
+        horizontal-alignment: center;
+        color: Workspaces.loading ? Palette.muted : Palette.error;
+        font-size: TypeScale.control;
+        text: Workspaces.loading ? (L10n.zh ? "正在打开照片…" : "Opening photos…")
+            : Workspaces.problem != "" ? Workspaces.problem : root.notice;
+        wrap: word-wrap;
+        overflow: elide;
+    }
+}

@@ -1,0 +1,144 @@
+import { Palette, TypeScale, Metrics } from "theme.slint";
+
+// Shared window-level tooltip state so hints never clip inside Flickable or clip containers.
+export global HoverTooltip {
+    in-out property <bool> active: false;
+    in-out property <int> token: 0;
+    in-out property <string> label: "";
+    in-out property <string> shortcut: "";
+    in-out property <length> anchor-x: 0px;
+    in-out property <length> anchor-y: 0px;
+    in-out property <length> anchor-w: 0px;
+    in-out property <length> anchor-h: 0px;
+
+    public function show(label: string, shortcut: string, x: length, y: length, w: length, h: length) -> int {
+        self.token += 1;
+        self.label = label;
+        self.shortcut = shortcut;
+        self.anchor-x = x;
+        self.anchor-y = y;
+        self.anchor-w = w;
+        self.anchor-h = h;
+        self.active = label != "" || shortcut != "";
+        return self.token;
+    }
+
+    public function hide-token(owner: int) {
+        if self.active && owner != 0 && self.token == owner {
+            self.active = false;
+        }
+    }
+
+    public function hide() {
+        self.active = false;
+    }
+}
+
+// Reusable hover timer attached to buttons; publishes into the window-level HoverTooltip.
+export component HoverHint inherits Rectangle {
+    in property <bool> active;
+    in property <string> label;
+    in property <string> shortcut;
+    in property <length> anchor-x;
+    in property <length> anchor-y;
+    in property <length> anchor-w;
+    in property <length> anchor-h;
+
+    width: 0px;
+    height: 0px;
+    background: transparent;
+    private property <bool> shown;
+    private property <int> owned-token;
+
+    function dismiss-owned() {
+        self.shown = false;
+        if self.owned-token != 0 {
+            HoverTooltip.hide-token(self.owned-token);
+            self.owned-token = 0;
+        }
+    }
+
+    changed active => {
+        self.dismiss-owned();
+    }
+
+    // Dismiss immediately if the button scrolls or shifts under a Flickable / layout resize.
+    changed anchor-x => {
+        if self.shown { self.dismiss-owned(); }
+    }
+    changed anchor-y => {
+        if self.shown { self.dismiss-owned(); }
+    }
+
+    Timer {
+        interval: 280ms;
+        running: root.active && !root.shown && (root.label != "" || root.shortcut != "");
+        triggered => {
+            root.shown = true;
+            root.owned-token = HoverTooltip.show(
+                root.label,
+                root.shortcut,
+                root.anchor-x,
+                root.anchor-y,
+                root.anchor-w,
+                root.anchor-h
+            );
+        }
+    }
+}
+
+// Mounted once at the top of DarkroomWindow (`z: 20`). Purely visual; passes all pointer events through.
+export component TooltipHost inherits Rectangle {
+    width: 100%;
+    height: 100%;
+    background: transparent;
+
+    if HoverTooltip.active && (HoverTooltip.label != "" || HoverTooltip.shortcut != "") : Rectangle {
+        private property <length> pad-x: 9px;
+        private property <length> pad-y: 5px;
+        width: content.preferred-width + 2 * self.pad-x;
+        height: max(26px, content.preferred-height + 2 * self.pad-y);
+        x: clamp(
+            HoverTooltip.anchor-x + (HoverTooltip.anchor-w - self.width) / 2,
+            8px,
+            max(8px, root.width - self.width - 8px)
+        );
+        y: HoverTooltip.anchor-y < 64px
+            ? HoverTooltip.anchor-y + HoverTooltip.anchor-h + 6px
+            : HoverTooltip.anchor-y - self.height - 6px;
+        border-radius: Metrics.radius;
+        background: Palette.tooltip;
+
+        content := HorizontalLayout {
+            x: parent.pad-x;
+            y: parent.pad-y;
+            width: parent.width - 2 * parent.pad-x;
+            height: parent.height - 2 * parent.pad-y;
+            spacing: Metrics.gap;
+            cross-axis-alignment: center;
+
+            if HoverTooltip.label != "" : Text {
+                text: HoverTooltip.label;
+                font-size: TypeScale.control;
+                color: Palette.on-overlay;
+                vertical-alignment: center;
+            }
+
+            if HoverTooltip.shortcut != "" : Rectangle {
+                height: 18px;
+                width: key-text.preferred-width + 10px;
+                border-radius: 3px;
+                background: Palette.tooltip-key;
+
+                key-text := Text {
+                    text: HoverTooltip.shortcut;
+                    font-size: TypeScale.micro;
+                    font-weight: 600;
+                    color: Palette.on-overlay;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

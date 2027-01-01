@@ -1,0 +1,440 @@
+import { Palette, TypeScale, Metrics } from "../theme.slint";
+import { Studio } from "../studio.slint";
+import { L10n } from "../l10n.slint";
+import { GhostButton } from "../controls.slint";
+import { CropOverlay } from "crop-overlay.slint";
+import { MaskGizmoOverlay } from "mask-gizmo.slint";
+import { RepairOverlay } from "repair-overlay.slint";
+import { Retouch } from "../inspector/retouch.slint";
+import { MaskControls, EditActions } from "../inspector/bindings.slint";
+
+component CompareLabel inherits Rectangle {
+    in property <bool> after;
+    in property <bool> ai-compare;
+    y: Metrics.group;
+    height: 22px;
+    width: max(60px, label.preferred-width + 16px);
+    border-radius: Metrics.radius;
+    background: Palette.glass;
+    label := Text {
+        text: root.ai-compare
+            ? (root.after ? (L10n.zh ? "当前方案" : "PROPOSAL") : (L10n.zh ? "AI 调整前" : "AI BEFORE"))
+            : (root.after ? L10n.tag-after : L10n.tag-before);
+        font-size: TypeScale.caption;
+        font-weight: 600;
+        color: root.after ? Palette.success : Palette.glass-ink;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component CanvasView inherits Rectangle {
+    in property <bool> cropping;
+    in property <bool> source-view;
+    in property <float> crop-left;
+    in property <float> crop-right;
+    in property <float> crop-top;
+    in property <float> crop-bottom;
+    in property <float> image-aspect;
+    in-out property <bool> actual;
+    in property <image> preview-image;
+    in-out property <float> zoom;
+    in-out property <length> pan-x;
+    in-out property <length> pan-y;
+    in property <int> compare-mode;
+    in property <bool> ai-compare;
+    in-out property <float> split-position;
+    callback split-position-changed(float);
+    in property <int> active-tab;
+    callback focus-canvas();
+    callback fit();
+    in-out property <bool> full-pending;
+    in property <bool> gpu-starting;
+    in-out property <string> notice-text;
+    in property <bool> notice-is-error;
+
+    private property <length> pan-anchor-x;
+    private property <length> pan-anchor-y;
+    private property <bool> repairing: !root.cropping && !Studio.dropper && root.compare-mode == 0
+        && root.active-tab == 4 && Retouch.editing && Retouch.ready;
+
+    function zoom-at(mat-x: length, mat-y: length, delta-y: length) {
+        let scale = frame.width / max(1px, frame.base);
+        let next = clamp(scale * (delta-y > 0px ? 1.2 : 1 / 1.2), 1, 64);
+        let px = mat-x - mat.width / 2;
+        let py = mat-y - mat.height / 2;
+        let cur-x = clamp(root.pan-x, -frame.over-x, frame.over-x);
+        let cur-y = clamp(root.pan-y, -frame.over-y, frame.over-y);
+        let next-w = frame.base * next;
+        let next-h = next-w / frame.aspect;
+        let next-over-x = max(0px, (next-w - mat.width) / 2);
+        let next-over-y = max(0px, (next-h - mat.height) / 2);
+        let dx = px - (px - cur-x) * next / max(0.001, scale);
+        let dy = py - (py - cur-y) * next / max(0.001, scale);
+        root.actual = false;
+        root.full-pending = false;
+        root.zoom = next;
+        root.pan-x = clamp(dx, -next-over-x, next-over-x);
+        root.pan-y = clamp(dy, -next-over-y, next-over-y);
+    }
+
+    function begin-pan(mat-x: length, mat-y: length) {
+        root.pan-anchor-x = mat-x - clamp(root.pan-x, -frame.over-x, frame.over-x);
+        root.pan-anchor-y = mat-y - clamp(root.pan-y, -frame.over-y, frame.over-y);
+    }
+
+    function move-pan(mat-x: length, mat-y: length) {
+        root.pan-x = clamp(mat-x - root.pan-anchor-x, -frame.over-x, frame.over-x);
+        root.pan-y = clamp(mat-y - root.pan-anchor-y, -frame.over-y, frame.over-y);
+    }
+
+    vertical-stretch: 1;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    min-height: 0px;
+    preferred-width: 0px;
+    preferred-height: 0px;
+    background: transparent;
+
+    VerticalLayout {
+        padding: 18px;
+        padding-top: Metrics.related;
+        padding-bottom: 4px;
+
+        mat := Rectangle {
+            vertical-stretch: 1;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            min-height: 0px;
+            preferred-width: 0px;
+            preferred-height: 0px;
+            background: Palette.mat;
+            border-radius: 2px;
+            clip: true;
+
+            // Backdrop scroll-zoom & pan when mask/dropper tool owns left-click on the image
+            if !root.cropping && root.compare-mode != 1 && (root.repairing || Studio.dropper || (root.active-tab == 3 && MaskControls.active-mask-index >= 0 && MaskControls.active-mask-kind != 2 && MaskControls.active-mask-kind != 5)) : TouchArea {
+                property <bool> panning: false;
+                mouse-cursor: self.panning ? MouseCursor.grabbing : (frame.over-x + frame.over-y > 0px ? grab : default);
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down && (frame.over-x + frame.over-y > 0px) {
+                        self.panning = true;
+                        root.begin-pan(self.mouse-x, self.mouse-y);
+                    } else if self.panning && (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                        self.panning = false;
+                    }
+                }
+                moved => {
+                    if self.panning {
+                        root.move-pan(self.mouse-x, self.mouse-y);
+                    }
+                }
+                scroll-event(e) => {
+                    root.zoom-at(self.mouse-x, self.mouse-y, e.delta-y);
+                    return accept;
+                }
+            }
+
+            frame := Rectangle {
+                property <float> fx: root.cropping || root.source-view ? 1 : max(0.01,1 - root.crop-left - root.crop-right);
+                property <float> fy: root.cropping || root.source-view ? 1 : max(0.01,1 - root.crop-top - root.crop-bottom);
+                property <float> aspect: max(0.001,root.image-aspect * fx / fy);
+                property <length> crop-pad: root.cropping ? 16px : 0px;
+                property <length> base: min(max(1px, parent.width - 2 * crop-pad), max(1px, parent.height - 2 * crop-pad) * aspect);
+                property <length> over-x: max(0px,(self.width - parent.width) / 2);
+                property <length> over-y: max(0px,(self.height - parent.height) / 2);
+                width: root.actual ? root.preview-image.width * 1phx * fx : base * root.zoom;
+                height: self.width / aspect;
+                x: (parent.width - self.width) / 2 + clamp(root.pan-x,-over-x,over-x);
+                y: (parent.height - self.height) / 2 + clamp(root.pan-y,-over-y,over-y);
+                clip: true;
+                image-box := Rectangle {
+                    width: parent.width / frame.fx;
+                    height: parent.height / frame.fy;
+                    x: root.cropping || root.source-view ? 0px : -self.width * root.crop-left;
+                    y: root.cropping || root.source-view ? 0px : -self.height * root.crop-top;
+                    Image {
+                        width: 100%;
+                        height: 100%;
+                        source: root.preview-image;
+                        image-fit: fill;
+                    }
+                    if !root.cropping && root.compare-mode == 0 && (Studio.dropper || (root.active-tab == 3 && MaskControls.active-mask-index >= 0 && (MaskControls.active-mask-kind == 3 || MaskControls.active-mask-kind == 4))) : brush-ta := TouchArea {
+                        mouse-cursor: self.panning ? MouseCursor.grabbing : MouseCursor.crosshair;
+                        property <bool> is-brush: !Studio.dropper && MaskControls.active-mask-kind == 3;
+                        property <float> u: clamp(self.mouse-x / max(self.width, 1px), 0, 1);
+                        property <float> v: clamp(self.mouse-y / max(self.height, 1px), 0, 1);
+                        property <float> stroke-step: clamp((MaskControls.mask-rx / 100.0) * 0.5, 0.0004, 0.004);
+                        property <length> brush-r: (MaskControls.mask-rx / 100.0) * self.height;
+                        property <length> brush-d: max(brush-r * 2, 4px);
+                        property <length> brush-inner-r: brush-r * clamp(1.0 - MaskControls.mask-feather / 100.0, 0.0, 0.98);
+                        property <float> last-u;
+                        property <float> last-v;
+                        property <bool> painting;
+                        property <bool> panning;
+                        scroll-event(e) => {
+                            root.zoom-at(frame.x + image-box.x + self.mouse-x, frame.y + image-box.y + self.mouse-y, e.delta-y);
+                            return accept;
+                        }
+                        pointer-event(e) => {
+                            if e.kind == PointerEventKind.down
+                                && (e.button == PointerEventButton.middle || e.button == PointerEventButton.right)
+                                && (frame.over-x + frame.over-y > 0px)
+                                && !self.painting
+                            {
+                                self.panning = true;
+                                root.begin-pan(frame.x + image-box.x + self.mouse-x, frame.y + image-box.y + self.mouse-y);
+                            } else if self.panning && (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                                self.panning = false;
+                            } else if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                                if Studio.dropper || MaskControls.active-mask-kind == 4 {
+                                    Studio.pick(self.u,self.v,Studio.dropper);
+                                    Studio.dropper = false;
+                                } else {
+                                    self.painting = true;
+                                    self.last-u = self.u; self.last-v = self.v;
+                                    Studio.stroke(self.u,self.v,self.u,self.v);
+                                }
+                            } else if self.painting && ((e.kind == PointerEventKind.up && e.button == PointerEventButton.left) || e.kind == PointerEventKind.cancel) {
+                                self.painting = false; EditActions.edit-committed();
+                            }
+                        }
+                        moved => {
+                            if self.panning {
+                                root.move-pan(frame.x + image-box.x + self.mouse-x, frame.y + image-box.y + self.mouse-y);
+                                return;
+                            }
+                            if self.painting && abs(self.u - self.last-u) + abs(self.v - self.last-v) > self.stroke-step {
+                                Studio.stroke(self.last-u,self.last-v,self.u,self.v);
+                                self.last-u = self.u; self.last-v = self.v;
+                            }
+                        }
+
+                        if brush-ta.is-brush && MaskControls.erasing && brush-ta.has-hover && !brush-ta.panning : Rectangle {
+                            width: 8px;
+                            height: 2px;
+                            x: brush-ta.mouse-x - self.width / 2;
+                            y: brush-ta.mouse-y - self.height / 2;
+                            background: Palette.on-overlay;
+                        }
+                        // Live brush size & feather ring matching GPU shader radius pixel-for-pixel
+                        if brush-ta.is-brush && brush-ta.has-hover && !brush-ta.panning : Rectangle {
+                            width: brush-ta.brush-d + 2px;
+                            height: self.width;
+                            x: brush-ta.mouse-x - self.width / 2;
+                            y: brush-ta.mouse-y - self.height / 2;
+                            border-radius: self.width / 2;
+                            border-width: brush-ta.brush-d > 8px ? 3px : 2px;
+                            border-color: #000a;
+                            background: transparent;
+                        }
+                        if brush-ta.is-brush && brush-ta.has-hover && !brush-ta.panning : Rectangle {
+                            width: brush-ta.brush-d;
+                            height: self.width;
+                            x: brush-ta.mouse-x - self.width / 2;
+                            y: brush-ta.mouse-y - self.height / 2;
+                            border-radius: self.width / 2;
+                            border-width: 1px;
+                            border-color: Palette.on-overlay;
+                            background: transparent;
+                        }
+                        if brush-ta.is-brush && brush-ta.has-hover && !brush-ta.panning && brush-ta.brush-inner-r >= 3px && MaskControls.mask-feather < 96 : Rectangle {
+                            width: brush-ta.brush-inner-r * 2;
+                            height: self.width;
+                            x: brush-ta.mouse-x - self.width / 2;
+                            y: brush-ta.mouse-y - self.height / 2;
+                            border-radius: self.width / 2;
+                            border-width: 1px;
+                            border-color: #fff8;
+                            background: transparent;
+                        }
+                    }
+                    if root.repairing : RepairOverlay {
+                        width: 100%;
+                        height: 100%;
+                        scroll-zoom(mx, my, dy) => {
+                            root.zoom-at(frame.x + image-box.x + mx, frame.y + image-box.y + my, dy);
+                        }
+                        pan-begin(mx, my) => {
+                            root.begin-pan(frame.x + image-box.x + mx, frame.y + image-box.y + my);
+                        }
+                        pan-move(mx, my) => {
+                            root.move-pan(frame.x + image-box.x + mx, frame.y + image-box.y + my);
+                        }
+                    }
+                    // Interactive drag handle when Before/After Split Compare is active
+                    if root.compare-mode == 1 : Rectangle {
+                        width: 100%;
+                        height: 100%;
+
+                        property <length> img-w: (self.width / max(self.height, 1px)) > max(root.image-aspect, 0.01) ? self.height * max(root.image-aspect, 0.01) : self.width;
+                        property <length> off-x: (self.width - img-w) / 2;
+                        property <length> div-x: off-x + root.split-position * img-w;
+
+                        // Crisp HiDPI Split Grab Pill
+                        Rectangle {
+                            x: parent.div-x - 12px;
+                            y: (parent.height - 24px) / 2;
+                            width: 24px;
+                            height: 24px;
+                            border-radius: 12px;
+                            background: Palette.glass;
+
+                            Text {
+                                text: "‹ ›";
+                                font-size: TypeScale.caption;
+                                font-weight: 700;
+                                color: Palette.glass-ink;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        TouchArea {
+                            width: 100%;
+                            height: 100%;
+                            mouse-cursor: ew-resize;
+
+                            function drag-split(px-x: length) {
+                                let pos = clamp((px-x - parent.off-x) / max(parent.img-w, 1px), 0.05, 0.95);
+                                root.split-position = pos;
+                                root.split-position-changed(pos);
+                            }
+
+                            pointer-event(ev) => {
+                                if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                                    drag-split(self.mouse-x);
+                                }
+                            }
+                            moved => {
+                                if self.pressed {
+                                    drag-split(self.mouse-x);
+                                }
+                            }
+                        }
+                    }
+
+                    // HiDPI Vector Gizmo & Full Direct Canvas Manipulation for Active Linear / Radial Mask
+                    if !root.cropping && root.compare-mode == 0 && root.active-tab == 3 && MaskControls.active-mask-index >= 0 && MaskControls.active-mask-kind < 2 : MaskGizmoOverlay {
+                        width: 100%;
+                        height: 100%;
+                        mask-kind: MaskControls.active-mask-kind;
+                        image-aspect: root.image-aspect;
+                        mask-sx: MaskControls.mask-sx;
+                        mask-sy: MaskControls.mask-sy;
+                        mask-ex: MaskControls.mask-ex;
+                        mask-ey: MaskControls.mask-ey;
+                        mask-cx: MaskControls.mask-cx;
+                        mask-cy: MaskControls.mask-cy;
+                        mask-rx: MaskControls.mask-rx;
+                        mask-ry: MaskControls.mask-ry;
+                        mask-rotation: MaskControls.mask-rotation;
+                        mask-feather: MaskControls.mask-feather;
+                        can-pan: frame.over-x + frame.over-y > 0px;
+                        linear-dragged(sx, sy, ex, ey) => {
+                            MaskControls.mask-linear-dragged(sx, sy, ex, ey);
+                        }
+                        radial-changed(cx, cy, rx, ry, feather, rotation) => {
+                            MaskControls.mask-radial-changed(cx, cy, rx, ry, feather, rotation);
+                        }
+                        drag-committed => {
+                            EditActions.edit-committed();
+                        }
+                        scroll-zoom(mx, my, dy) => {
+                            root.zoom-at(frame.x + image-box.x + mx, frame.y + image-box.y + my, dy);
+                        }
+                        pan-begin(mx, my) => {
+                            root.begin-pan(frame.x + image-box.x + mx, frame.y + image-box.y + my);
+                        }
+                        pan-move(mx, my) => {
+                            root.move-pan(frame.x + image-box.x + mx, frame.y + image-box.y + my);
+                        }
+                        pan-end => {}
+                    }
+
+                }
+            }
+            if root.cropping : CropOverlay {
+                width: 100%;
+                height: 100%;
+                img-x: frame.x;
+                img-y: frame.y;
+                img-w: frame.width;
+                img-h: frame.height;
+                image-aspect: root.image-aspect;
+                focus-canvas => { root.focus-canvas(); }
+            }
+            if !root.repairing && !Studio.dropper && !root.cropping && root.compare-mode != 1 && !(root.active-tab == 3 && MaskControls.active-mask-index >= 0 && MaskControls.active-mask-kind != 2 && MaskControls.active-mask-kind != 5) : TouchArea {
+                mouse-cursor: frame.over-x + frame.over-y > 0px ? grab : default;
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down {
+                        root.begin-pan(self.mouse-x, self.mouse-y);
+                    }
+                }
+                moved => {
+                    if self.pressed {
+                        root.move-pan(self.mouse-x, self.mouse-y);
+                    }
+                }
+                double-clicked => { root.fit(); }
+                scroll-event(e) => {
+                    root.zoom-at(self.mouse-x, self.mouse-y, e.delta-y);
+                    return accept;
+                }
+            }
+            if root.compare-mode == 1 || root.compare-mode == 2 : CompareLabel {
+                x: Metrics.group;
+                ai-compare: root.ai-compare;
+            }
+            if root.compare-mode == 1 : CompareLabel {
+                x: parent.width - self.width - Metrics.group;
+                after: true;
+                ai-compare: root.ai-compare;
+            }
+
+            // Subtle Dismissible Status / Error Toast Banner
+            if root.notice-text != "" : Rectangle {
+                y: 12px;
+                x: (parent.width - self.width) / 2;
+                height: 28px;
+                width: min(self.preferred-width,parent.width - 40px);
+                border-radius: Metrics.radius;
+                background: root.notice-is-error ? Palette.error-bg : Palette.success-bg;
+
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 6px;
+                    spacing: Metrics.row-gap;
+                    Text {
+                        text: root.notice-text;
+                        font-size: TypeScale.caption;
+                        color: root.notice-is-error ? Palette.error : Palette.success;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    GhostButton {
+                        height: 18px;
+                        min-width: 20px;
+                        y: (parent.height - self.height) / 2;
+                        label: "×";
+                        clicked => { root.notice-text = ""; }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.gpu-starting : Rectangle {
+        width: 100%;
+        height: 100%;
+        background: Palette.mat;
+        TouchArea {}
+        Text {
+            text: L10n.zh ? "正在准备 GPU 预览…" : "Preparing GPU preview…";
+            font-size: TypeScale.control;
+            color: Palette.muted;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}

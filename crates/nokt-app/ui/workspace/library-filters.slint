@@ -1,0 +1,193 @@
+import { Palette, TypeScale, Metrics } from "../theme.slint";
+import { L10n } from "../l10n.slint";
+import { HoverHint, HoverTooltip } from "../tooltip.slint";
+import { FoldSection, InspectorView } from "../inspector/sections.slint";
+import { Culling, LabelRow, LibraryCaption, LibraryChoiceRow, LibraryOption } from "culling.slint";
+
+component FilterRow inherits LibraryChoiceRow {
+    in property <[string]> options;
+    in property <int> selected;
+    pure callback hint(int) -> string;
+    callback choose(int);
+    filtering: true;
+    cleared: root.selected == 0;
+    clear => { root.choose(0); }
+
+    for i in root.options.length - 1 : LibraryOption {
+        enabled: root.available;
+        segment: true;
+        label: root.options[i + 1];
+        tooltip: root.hint(i + 1);
+        accessible-label: self.tooltip != "" ? self.tooltip : root.title + " " + self.label;
+        selected: root.selected == i + 1;
+        clicked => { if !self.selected { root.choose(i + 1); } }
+    }
+}
+
+component PickerButton inherits Rectangle {
+    in property <string> label;
+    in property <string> tooltip;
+    in property <bool> active: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.tooltip != "" ? root.tooltip : root.label;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+
+    horizontal-stretch: 1;
+    min-width: 0px;
+    height: Metrics.button;
+    clip: true;
+    border-radius: Metrics.radius;
+    border-width: !root.enabled ? 1px : 0px;
+    border-color: Palette.divider;
+    background: !root.enabled ? transparent :
+        ta.pressed ? Palette.pressed :
+        root.active ? Palette.selected :
+        ta.has-hover ? Palette.hover : Palette.well;
+
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 7px;
+        spacing: Metrics.compact;
+        cross-axis-alignment: center;
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.label;
+            font-size: TypeScale.control;
+            font-weight: root.active ? 600 : 400;
+            color: !root.enabled ? Palette.disabled :
+                root.active ? Palette.accent-text :
+                ta.has-hover ? Palette.ink : Palette.body;
+            vertical-alignment: center;
+            overflow: TextOverflow.elide;
+        }
+        Image {
+            width: 10px;
+            height: 10px;
+            source: @image-url("../icons/Disclosure.svg");
+            colorize: !root.enabled ? Palette.disabled :
+                root.active ? Palette.accent-text :
+                ta.has-hover ? Palette.ink : Palette.subtle;
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            HoverTooltip.hide();
+            root.clicked();
+        }
+    }
+    HoverHint {
+        active: ta.has-hover && !ta.pressed && root.tooltip != "";
+        label: root.tooltip;
+        anchor-x: root.absolute-position.x;
+        anchor-y: root.absolute-position.y;
+        anchor-w: root.width;
+        anchor-h: root.height;
+    }
+}
+
+component EquipmentRow inherits HorizontalLayout {
+    in property <int> picker;
+    in property <string> label;
+    in property <string> value;
+    in property <int> count;
+    height: Metrics.button;
+    spacing: Metrics.related;
+
+    LibraryCaption { text: root.label; }
+    PickerButton {
+        active: root.value != "";
+        enabled: root.value != "" || root.count > 0;
+        label: root.value != "" ? root.value : Culling.indexing ? (L10n.zh ? "读取中…" : "Reading…")
+            : root.count == 0 ? (L10n.zh ? "无数据" : "No data")
+            : (L10n.zh ? "全部" : "All") + " (" + root.count + ")";
+        tooltip: root.value != "" ? root.value : root.label;
+        clicked => { Culling.modal = root.picker; }
+    }
+}
+
+component MoreConditions inherits Rectangle {
+    height: Metrics.button;
+    accessible-role: button;
+    accessible-label: label.text;
+    accessible-expanded: InspectorView.library-more-open;
+    accessible-action-default => { root.toggle(); }
+    function toggle() {
+        InspectorView.library-more-open = !InspectorView.library-more-open;
+    }
+    HorizontalLayout {
+        alignment: start;
+        cross-axis-alignment: center;
+        spacing: Metrics.related;
+        Image {
+            width: 10px;
+            height: 10px;
+            source: @image-url("../icons/Disclosure.svg");
+            transform-rotation: InspectorView.library-more-open ? 0deg : -90deg;
+            colorize: hover.has-hover ? Palette.ink : Palette.subtle;
+        }
+        label := Text {
+            text: (L10n.zh ? "更多条件" : "More filters")
+                + (Culling.more-count > 0 ? "  ·  " + Culling.more-count : "");
+            color: Culling.more-count > 0 ? Palette.accent-text : hover.has-hover ? Palette.ink : Palette.muted;
+            font-size: TypeScale.caption;
+        }
+    }
+    hover := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggle(); }
+    }
+}
+
+export component LibraryFilters inherits FoldSection {
+    separated: false;
+    title: L10n.zh ? "筛选" : "Filters";
+    closed <=> InspectorView.library-filter-closed;
+    action-label: Culling.filter-count > 0 ? (L10n.zh ? "重置" : "Reset") : "";
+    action-tooltip: L10n.zh ? "清除所有筛选条件" : "Clear all filters";
+    action-clicked => { Culling.reset-filters(); }
+
+    FilterRow {
+        title: L10n.zh ? "星级" : "Rating";
+        options: Culling.ratings;
+        selected: Culling.min-rating;
+        hint(n) => { return L10n.zh ? "至少 " + n + " 星" : "At least " + n + (n == 1 ? " star" : " stars"); }
+        choose(i) => { Culling.filter-rating(i); }
+    }
+    FilterRow {
+        title: L10n.zh ? "标记" : "Flag";
+        options: Culling.flags;
+        selected: Culling.flag;
+        hint(i) => { return i == 3 && !L10n.zh ? "Hide rejected photos" : ""; }
+        choose(i) => { Culling.filter-flag(i); }
+    }
+    LabelRow { filtering: true; }
+    MoreConditions {}
+    if InspectorView.library-more-open : VerticalLayout {
+        spacing: Metrics.related;
+        FilterRow {
+            title: L10n.zh ? "格式" : "Format";
+            options: Culling.formats;
+            selected: Culling.format;
+            choose(i) => { Culling.choose-format(i); }
+        }
+        EquipmentRow {
+            picker: 2;
+            label: L10n.zh ? "机身" : "Camera";
+            value: Culling.camera;
+            count: Culling.cameras.length;
+        }
+        EquipmentRow {
+            picker: 3;
+            label: L10n.zh ? "镜头" : "Lens";
+            value: Culling.lens;
+            count: Culling.lenses.length;
+        }
+    }
+}

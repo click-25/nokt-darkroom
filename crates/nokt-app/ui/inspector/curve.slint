@@ -1,0 +1,195 @@
+import { FoldSection, InspectorView } from "sections.slint";
+import { Palette, Theme, TypeScale, Metrics } from "../theme.slint";
+import { DarkroomSlider } from "../slider.slint";
+import { Studio } from "../studio.slint";
+import { L10n } from "../l10n.slint";
+import { Parameter } from "../models.slint";
+import { GhostButton } from "../controls.slint";
+import { CurveControls, EditActions } from "bindings.slint";
+
+component ChannelPlot inherits VerticalLayout {
+    spacing: Metrics.row-gap;
+    graph := Rectangle {
+        height: 210px; background: Palette.bar; border-radius: Metrics.radius;
+        property <color> ink: Studio.channel == 0 ? (Theme.dark ? #ff9d7a : #a53a1f) : Studio.channel == 1 ? (Theme.dark ? #ff796d : #a8332d) : Studio.channel == 2 ? (Theme.dark ? #94cf93 : #2e7648) : (Theme.dark ? #80b3ff : #2f5fa3);
+        for i in 3 : Rectangle { x: parent.width * (i + 1) / 4; width: 1px; background: Theme.dark ? Palette.hover : Palette.input-border; }
+        for i in 3 : Rectangle { y: parent.height * (i + 1) / 4; height: 1px; background: Theme.dark ? Palette.hover : Palette.input-border; }
+        Path {
+            // Slint insets the stroke by half its width. Match the knot centers.
+            x: -self.stroke-width / 2;
+            y: -self.stroke-width / 2;
+            width: graph.width + self.stroke-width;
+            height: graph.height + self.stroke-width;
+            viewbox-width: 255;
+            viewbox-height: 255;
+            fit: fill;
+            commands: Studio.curve-path;
+            fill: transparent;
+            stroke: graph.ink;
+            stroke-width: 1.6px;
+        }
+        for knot[i] in Studio.points : Rectangle {
+            x: knot.u * graph.width - 6px;
+            y: (1 - knot.v) * graph.height - 6px;
+            width: 12px; height: 12px; border-radius: 6px;
+            background: surface.idx == i ? graph.ink : Palette.ink;
+            border-width: 2px; border-color: graph.ink;
+        }
+        // Keep pointer capture independent of the point model rebuilt during a drag.
+        surface := TouchArea {
+            x: -6px; y: -6px;
+            width: graph.width + 12px;
+            height: graph.height + 12px;
+            private property <int> idx: -1;
+            private property <length> dx;
+            private property <length> dy;
+            private property <length> px: self.mouse-x + self.x;
+            private property <length> py: self.mouse-y + self.y;
+            mouse-cursor: self.idx >= 0 ? grabbing : crosshair;
+            function drag(i: int) -> int {
+                return Studio.edit-point(i, (self.px + self.dx) / graph.width,
+                    1 - (self.py + self.dy) / graph.height, false);
+            }
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down && self.idx < 0 {
+                    let hit = Studio.hit-point(self.px, self.py, graph.width, graph.height);
+                    if e.button == PointerEventButton.right && hit >= 0 {
+                        Studio.edit-point(hit, 0, 0, true);
+                    } else if e.button == PointerEventButton.left {
+                        if hit >= 0 {
+                            self.dx = Studio.points[hit].u * graph.width - self.px;
+                            self.dy = (1 - Studio.points[hit].v) * graph.height - self.py;
+                            self.idx = hit;
+                        } else if self.px >= 0px && self.px <= graph.width
+                                && self.py >= 0px && self.py <= graph.height {
+                            self.dx = 0px;
+                            self.dy = 0px;
+                            self.idx = self.drag(-1);
+                        }
+                    }
+                } else if self.idx >= 0 && (e.kind == PointerEventKind.cancel
+                        || (e.kind == PointerEventKind.up && e.button == PointerEventButton.left)) {
+                    self.idx = -1;
+                    EditActions.edit-committed();
+                }
+            }
+            moved => { if self.idx >= 0 { self.drag(self.idx); } }
+        }
+    }
+    Text { text: L10n.zh ? "点击添加 · 拖动调整 · 右键删除" : "Click to add · Drag · Right-click to delete"; wrap: word-wrap; color: Palette.muted; font-size: TypeScale.caption; }
+}
+
+component MasterCurve inherits VerticalLayout {
+    spacing: Metrics.row-gap;
+    ChannelPlot {}
+
+    HorizontalLayout {
+        spacing: Metrics.related;
+        GhostButton {
+            horizontal-stretch: 1;
+            label: L10n.preset-linear;
+            clicked => { CurveControls.curve-preset-selected(0); }
+        }
+        GhostButton {
+            horizontal-stretch: 1;
+            label: L10n.preset-medium;
+            clicked => { CurveControls.curve-preset-selected(1); }
+        }
+        GhostButton {
+            horizontal-stretch: 1;
+            label: L10n.preset-strong;
+            clicked => { CurveControls.curve-preset-selected(2); }
+        }
+        GhostButton {
+            horizontal-stretch: 1;
+            label: L10n.preset-matte;
+            clicked => { CurveControls.curve-preset-selected(3); }
+        }
+    }
+
+    DarkroomSlider {
+        title: L10n.lbl-curve-whites;
+        value-text: CurveControls.curve-whites-text;
+        minimum: -100.0;
+        maximum: 100.0;
+        neutral: 0.0;
+        value <=> CurveControls.curve-whites;
+        edited(v) => { EditActions.param-changed(Parameter.curve-whites, v); }
+        committed => { EditActions.edit-committed(); }
+        reset-requested => { EditActions.param-reset(Parameter.curve-whites); }
+    }
+
+    DarkroomSlider {
+        title: L10n.lbl-curve-highlights;
+        value-text: CurveControls.curve-highlights-text;
+        minimum: -100.0;
+        maximum: 100.0;
+        neutral: 0.0;
+        value <=> CurveControls.curve-highlights;
+        edited(v) => { EditActions.param-changed(Parameter.curve-highlights, v); }
+        committed => { EditActions.edit-committed(); }
+        reset-requested => { EditActions.param-reset(Parameter.curve-highlights); }
+    }
+
+    DarkroomSlider {
+        title: L10n.lbl-curve-midtones;
+        value-text: CurveControls.curve-midtones-text;
+        minimum: -100.0;
+        maximum: 100.0;
+        neutral: 0.0;
+        value <=> CurveControls.curve-midtones;
+        edited(v) => { EditActions.param-changed(Parameter.curve-midtones, v); }
+        committed => { EditActions.edit-committed(); }
+        reset-requested => { EditActions.param-reset(Parameter.curve-midtones); }
+    }
+
+    DarkroomSlider {
+        title: L10n.lbl-curve-shadows;
+        value-text: CurveControls.curve-shadows-text;
+        minimum: -100.0;
+        maximum: 100.0;
+        neutral: 0.0;
+        value <=> CurveControls.curve-shadows;
+        edited(v) => { EditActions.param-changed(Parameter.curve-shadows, v); }
+        committed => { EditActions.edit-committed(); }
+        reset-requested => { EditActions.param-reset(Parameter.curve-shadows); }
+    }
+
+    DarkroomSlider {
+        title: L10n.lbl-curve-blacks;
+        value-text: CurveControls.curve-blacks-text;
+        minimum: -100.0;
+        maximum: 100.0;
+        neutral: 0.0;
+        value <=> CurveControls.curve-blacks;
+        edited(v) => { EditActions.param-changed(Parameter.curve-blacks, v); }
+        committed => { EditActions.edit-committed(); }
+        reset-requested => { EditActions.param-reset(Parameter.curve-blacks); }
+    }
+}
+export component CurvePanel inherits VerticalLayout {
+
+    spacing: Metrics.group;
+    padding-bottom: Metrics.group;
+
+    HorizontalLayout {
+        spacing: Metrics.compact;
+        for name[i] in [L10n.zh ? "明度" : "Tone","R","G","B"] : GhostButton {
+            soft: true;
+            label: name; active: Studio.channel == i;
+            clicked => { Studio.channel = i; Studio.switch-channel(); }
+        }
+    }
+    FoldSection {
+        title: Studio.channel == 0 ? L10n.sec-curve : (L10n.zh ? "通道曲线" : "Channel curve");
+        separated: false;
+        closed <=> InspectorView.curve-closed;
+        action-label: L10n.act-reset-curve;
+        action-clicked => {
+            if Studio.channel == 0 { CurveControls.curve-reset(); }
+            else { Studio.edit-point(-2, 0, 0, false); }
+        }
+        if Studio.channel > 0 : ChannelPlot {}
+        if Studio.channel == 0 : MasterCurve {}
+    }
+}

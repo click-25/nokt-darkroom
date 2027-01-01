@@ -1,0 +1,101 @@
+// Continuous-curvature optical corners for the shell cards.
+//
+// Slint's border-radius is a circular arc (G1 at the straight-to-arc join).
+// Nokt's window and photo cards use a superellipse corner (exponent 3), sampled
+// into cubic Beziers, so curvature eases in from zero at both straight edges.
+// The component is a nine-slice built from four fixed-size corner Paths and
+// two crossing fill bands; it therefore stays crisp at every card size without
+// scaling the corner with the card's aspect ratio. A surface can keep only
+// its left corners rounded (the photo mat meets the straight grading rail).
+
+component SquircleCorner inherits Path {
+    in property <color> paint;
+    width: root.radius;
+    height: root.radius;
+    fill: root.paint;
+    stroke: transparent;
+    stroke-width: 0px;
+    in property <length> radius;
+}
+
+export component SquircleSurface inherits Rectangle {
+    in property <color> paint: transparent;
+    in property <length> radius: 0px;
+    in property <bool> round-right-corners: true;
+    background: transparent;
+
+    // Maximized/native-frame fallback: a plain fill with no corner mask.
+    if root.radius <= 0px : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        background: root.paint;
+    }
+
+    if root.radius > 0px : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        background: transparent;
+
+        // The two bands cover the interior; the four corner paths cover the
+        // excluded-squircle tips. All pieces paint the same token.
+        Rectangle {
+            x: root.radius;
+            y: 0px;
+            width: max(0px, root.width - 2 * root.radius);
+            height: 100%;
+            background: root.paint;
+        }
+        Rectangle {
+            x: 0px;
+            y: root.radius;
+            width: 100%;
+            height: max(0px, root.height - 2 * root.radius);
+            background: root.paint;
+        }
+
+        SquircleCorner {
+            x: 0px;
+            y: 0px;
+            radius: root.radius;
+            paint: root.paint;
+            commands: "M 0 100 C 0.12 95.32 -0.27 81.18 0.74 71.91 C 1.76 62.65 2.78 52.95 6.09 44.4 C 9.41 35.86 14.24 27.01 20.63 20.63 C 27.01 14.24 35.86 9.41 44.4 6.09 C 52.95 2.78 62.65 1.76 71.91 0.74 C 81.18 -0.27 95.32 0.12 100 0 L 100 100 L 0 100 Z";
+        }
+        SquircleCorner {
+            x: root.width - root.radius;
+            y: 0px;
+            radius: root.radius;
+            paint: root.paint;
+            commands: "M 100 100 C 99.88 95.32 100.27 81.18 99.26 71.91 C 98.24 62.65 97.22 52.95 93.91 44.4 C 90.59 35.86 85.76 27.01 79.37 20.63 C 72.99 14.24 64.14 9.41 55.6 6.09 C 47.05 2.78 37.35 1.76 28.09 0.74 C 18.82 -0.27 4.68 0.12 0 0 L 0 100 L 100 100 Z";
+        }
+        SquircleCorner {
+            x: root.width - root.radius;
+            y: root.height - root.radius;
+            radius: root.radius;
+            paint: root.paint;
+            commands: "M 100 0 C 99.88 4.68 100.27 18.82 99.26 28.09 C 98.24 37.35 97.22 47.05 93.91 55.6 C 90.59 64.14 85.76 72.99 79.37 79.37 C 72.99 85.76 64.14 90.59 55.6 93.91 C 47.05 97.22 37.35 98.24 28.09 99.26 C 18.82 100.27 4.68 99.88 0 100 L 0 0 L 100 0 Z";
+        }
+        SquircleCorner {
+            x: 0px;
+            y: root.height - root.radius;
+            radius: root.radius;
+            paint: root.paint;
+            commands: "M 0 0 C 0.12 4.68 -0.27 18.82 0.74 28.09 C 1.76 37.35 2.78 47.05 6.09 55.6 C 9.41 64.14 14.24 72.99 20.63 79.37 C 27.01 85.76 35.86 90.59 44.4 93.91 C 52.95 97.22 62.65 98.24 71.91 99.26 C 81.18 100.27 95.32 99.88 100 100 L 100 0 L 0 0 Z";
+        }
+
+        // A photo mat has a rounded outer edge on the left, where it nests
+        // inside the window squircle. Its right edge is a straight cut against
+        // the console rail: cover the two right-hand corner tips with the same
+        // paint so the mat reads as one sheet, not a detached pill.
+        if !root.round-right-corners : Rectangle {
+            x: root.radius;
+            y: 0px;
+            width: max(0px, root.width - root.radius);
+            height: 100%;
+            background: root.paint;
+        }
+    }
+}

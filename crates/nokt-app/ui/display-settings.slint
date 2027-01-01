@@ -1,0 +1,66 @@
+import { Palette, TypeScale, Metrics } from "theme.slint";
+import { GhostButton } from "controls.slint";
+import { L10n } from "l10n.slint";
+
+export global DisplayControls {
+    in property <int> mode;
+    in property <string> proof;
+    in property <bool> warning;
+    in property <string> error;
+    callback select(int);
+    callback refresh();
+}
+
+export component DisplaySettings inherits VerticalLayout {
+    spacing: Metrics.related;
+    Text {
+        text: L10n.zh ? "显示器 ICC" : "MONITOR ICC";
+        font-size: TypeScale.caption;
+        font-weight: 700;
+        color: Palette.muted;
+    }
+    HorizontalLayout {
+        spacing: Metrics.gap;
+        for title[i] in [L10n.zh ? "跟随屏幕" : "System", "sRGB", L10n.zh ? "载入 ICC…" : "Load ICC…"] : GhostButton {
+            height: Metrics.hud-button;
+            horizontal-stretch: 1;
+            label: title;
+            active: DisplayControls.mode == i;
+            clicked => { DisplayControls.select(i); }
+        }
+    }
+    HorizontalLayout {
+        spacing: Metrics.gap;
+        GhostButton {
+            height: Metrics.hud-button;
+            horizontal-stretch: 1;
+            label: L10n.zh ? "软打样…" : "Soft proof…";
+            active: DisplayControls.proof != "";
+            clicked => { DisplayControls.select(3); }
+        }
+        GhostButton {
+            height: Metrics.hud-button;
+            horizontal-stretch: 1;
+            label: L10n.zh ? "超色域警告" : "Gamut warning";
+            enabled: DisplayControls.proof != "";
+            active: DisplayControls.warning;
+            clicked => { DisplayControls.select(4); }
+        }
+        GhostButton {
+            height: Metrics.hud-button;
+            horizontal-stretch: 1;
+            label: L10n.zh ? "关闭打样" : "End proof";
+            enabled: DisplayControls.proof != "";
+            clicked => { DisplayControls.select(5); }
+        }
+    }
+    Text {
+        text: DisplayControls.error != "" ? DisplayControls.error
+            : DisplayControls.proof != "" ? (L10n.zh ? "打样 · " : "Proof · ") + DisplayControls.proof
+                + (DisplayControls.warning ? (L10n.zh ? "  ·  洋红标记超色域" : "  ·  Magenta marks out-of-gamut colors") : "")
+            : (L10n.zh ? "打样只影响预览。无屏幕配置时使用 sRGB。" : "Proofing affects preview only. Missing display profiles use sRGB.");
+        font-size: TypeScale.caption;
+        wrap: word-wrap;
+        color: DisplayControls.error != "" ? Palette.accent-text : Palette.muted;
+    }
+}

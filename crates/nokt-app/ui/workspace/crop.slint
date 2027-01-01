@@ -1,0 +1,215 @@
+import { ScrollPage } from "../inspector/sections.slint";
+import { Palette, TypeScale, Metrics } from "../theme.slint";
+import { DarkroomSlider } from "../slider.slint";
+import { L10n } from "../l10n.slint";
+import { GhostButton, TabButton, SectionHeader } from "../controls.slint";
+import { CropTools } from "crop-tools.slint";
+import { CropAspectControls } from "crop-aspect.slint";
+
+component GroupRule inherits VerticalLayout {
+    vertical-stretch: 0;
+    spacing: 0px;
+    Rectangle { height: 1px; background: Palette.divider; }
+    Rectangle { height: Metrics.gap; }
+}
+
+export component CropPanel inherits Rectangle {
+    in property <float> image-aspect;
+    callback apply-crop();
+    callback cancel-crop();
+    callback restore-focus();
+
+    private property <bool> custom-invalid: false;
+
+    vertical-stretch: 1;
+    min-height: 0px;
+    background: transparent;
+
+    VerticalLayout {
+        padding-bottom: Metrics.related;
+        spacing: 0px;
+
+        SectionHeader {
+            title: L10n.zh ? "裁剪与校正" : "Crop & correct";
+            action-label: L10n.btn-reset;
+            action-clicked => { root.custom-invalid = false; root.restore-focus(); CropTools.reset-corrections(); }
+        }
+
+        ScrollPage {
+            top-inset: Metrics.gap;
+            VerticalLayout {
+                spacing: Metrics.row-gap;
+                padding-bottom: Metrics.gap;
+
+                CropAspectControls {
+                    image-aspect: root.image-aspect;
+                    custom-invalid <=> root.custom-invalid;
+                    restore-focus => { root.restore-focus(); }
+                }
+
+                // Transform & composition guides
+                VerticalLayout {
+                    spacing: Metrics.related;
+                    GroupRule {}
+
+                    Text {
+                        text: L10n.zh ? "旋转与辅助线" : "Transform & guides";
+                        font-size: TypeScale.caption;
+                        font-weight: 600;
+                        color: Palette.muted;
+                    }
+
+                    HorizontalLayout {
+                        spacing: Metrics.compact;
+                        GhostButton { soft: true; dense: true; horizontal-stretch: 1; label: "−90°"; clicked => { root.restore-focus(); CropTools.turn(false); } }
+                        GhostButton { soft: true; dense: true; horizontal-stretch: 1; label: "+90°"; clicked => { root.restore-focus(); CropTools.turn(true); } }
+                        GhostButton {
+                            soft: true; dense: true; horizontal-stretch: 1;
+                            label: L10n.zh ? "水平翻转" : "Flip H"; active: CropTools.draft.flip-x;
+                            clicked => {
+                                root.restore-focus();
+                                CropTools.flip-x();
+                            }
+                        }
+                        GhostButton {
+                            soft: true; dense: true; horizontal-stretch: 1;
+                            label: L10n.zh ? "垂直翻转" : "Flip V"; active: CropTools.draft.flip-y;
+                            clicked => {
+                                root.restore-focus();
+                                CropTools.flip-y();
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: Metrics.gap;
+                        cross-axis-alignment: center;
+                        GhostButton {
+                            soft: true; dense: true;
+                            height: Metrics.tab;
+                            label: L10n.zh ? "拉线校正" : "Straighten";
+                            active: CropTools.ruler;
+                            clicked => { root.restore-focus(); CropTools.ruler = !CropTools.ruler; }
+                        }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: Metrics.tab;
+                            border-radius: Metrics.radius + 2px;
+                            background: Palette.well;
+                            HorizontalLayout {
+                                padding: 2px;
+                                spacing: 2px;
+                                TabButton {
+                                    quiet: true;
+                                    label: L10n.zh ? "三分线" : "Thirds";
+                                    selected: !CropTools.golden;
+                                    clicked => { root.restore-focus(); CropTools.golden = false; }
+                                }
+                                TabButton {
+                                    quiet: true;
+                                    label: L10n.zh ? "黄金比例" : "Golden";
+                                    selected: CropTools.golden;
+                                    clicked => { root.restore-focus(); CropTools.golden = true; }
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: CropTools.ruler
+                            ? (L10n.zh ? "沿水平或垂直参照物拖一条线" : "Trace a horizontal or vertical line")
+                            : (L10n.zh ? "拖四边或四角调范围，框内移动，Ctrl+Z 撤回" : "Drag edges/corners to resize · Drag inside to move · Ctrl+Z undo");
+                        color: Palette.subtle; font-size: TypeScale.micro; wrap: word-wrap;
+                    }
+                }
+
+                // Geometry sliders
+                VerticalLayout {
+                    spacing: Metrics.related;
+                    GroupRule {}
+
+                    Text {
+                        text: L10n.zh ? "几何校正" : "Geometry";
+                        font-size: TypeScale.caption;
+                        font-weight: 600;
+                        color: Palette.muted;
+                    }
+                    DarkroomSlider {
+                        title: L10n.zh ? "角度" : "Angle";
+                        minimum: -45; maximum: 45; neutral: 0;
+                        value <=> CropTools.draft.degrees;
+                        value-text: round(self.value * 10) / 10 + "°";
+                        edited(v) => { CropTools.draft.degrees = v; CropTools.preview-geometry(); }
+                        committed => { root.restore-focus(); CropTools.commit-draft(); }
+                        reset-requested => { root.restore-focus(); CropTools.draft.degrees = 0; CropTools.preview-geometry(); CropTools.commit-draft(); }
+                    }
+                    DarkroomSlider {
+                        title: L10n.zh ? "水平透视" : "Horizontal";
+                        minimum: -100; maximum: 100; neutral: 0;
+                        value <=> CropTools.draft.horizontal;
+                        value-text: round(self.value * 10) / 10 + "";
+                        edited(v) => { CropTools.draft.horizontal = v; CropTools.preview-geometry(); }
+                        committed => { root.restore-focus(); CropTools.commit-draft(); }
+                        reset-requested => { root.restore-focus(); CropTools.draft.horizontal = 0; CropTools.preview-geometry(); CropTools.commit-draft(); }
+                    }
+                    DarkroomSlider {
+                        title: L10n.zh ? "垂直透视" : "Vertical";
+                        minimum: -100; maximum: 100; neutral: 0;
+                        value <=> CropTools.draft.vertical;
+                        value-text: round(self.value * 10) / 10 + "";
+                        edited(v) => { CropTools.draft.vertical = v; CropTools.preview-geometry(); }
+                        committed => { root.restore-focus(); CropTools.commit-draft(); }
+                        reset-requested => { root.restore-focus(); CropTools.draft.vertical = 0; CropTools.preview-geometry(); CropTools.commit-draft(); }
+                    }
+                    DarkroomSlider {
+                        title: L10n.zh ? "径向畸变" : "Distortion";
+                        minimum: -100; maximum: 100; neutral: 0;
+                        value <=> CropTools.draft.distortion;
+                        value-text: round(self.value * 10) / 10 + "";
+                        edited(v) => { CropTools.draft.distortion = v; CropTools.preview-geometry(); }
+                        committed => { root.restore-focus(); CropTools.commit-draft(); }
+                        reset-requested => { root.restore-focus(); CropTools.draft.distortion = 0; CropTools.preview-geometry(); CropTools.commit-draft(); }
+                    }
+                }
+
+                // Lens profile
+                VerticalLayout {
+                    spacing: Metrics.related;
+                    GroupRule {}
+
+                    SectionHeader {
+                        title: L10n.zh ? "镜头配置" : "Lens profile";
+                        action-label: L10n.zh ? "清除" : "Clear";
+                        action-clicked => {
+                            CropTools.draft.factor = 0;
+                            CropTools.lens-status = "";
+                            CropTools.preview-geometry();
+                            CropTools.commit-draft();
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: Metrics.gap;
+                        GhostButton { soft: true; horizontal-stretch: 1; label: L10n.zh ? "自动匹配镜头" : "Match lens"; active: CropTools.draft.factor > 0; clicked => { root.restore-focus(); CropTools.lens-requested(false); } }
+                        GhostButton { soft: true; horizontal-stretch: 1; label: "Lensfun XML"; clicked => { root.restore-focus(); CropTools.lens-requested(true); } }
+                    }
+                    Text {
+                        text: CropTools.lens-status != "" ? CropTools.lens-status : CropTools.draft.factor > 0 ? (L10n.zh ? "已启用 Lensfun" : "Lensfun enabled") : (L10n.zh ? "根据相机、镜头和焦距匹配" : "Match camera, lens and focal length");
+                        wrap: word-wrap; font-size: TypeScale.caption; color: Palette.muted;
+                    }
+                    Text { text: "Lensfun · CC BY-SA 3.0"; font-size: TypeScale.micro; color: Palette.subtle; }
+                }
+            }
+        }
+
+        VerticalLayout {
+            vertical-stretch: 0;
+            spacing: Metrics.gap;
+            Rectangle { height: 1px; background: Palette.divider; }
+            HorizontalLayout {
+                spacing: Metrics.gap;
+                GhostButton { horizontal-stretch: 1; soft: true; label: L10n.zh ? "取消" : "Cancel"; shortcut: "Esc"; clicked => { root.cancel-crop(); } }
+                GhostButton { horizontal-stretch: 1; primary: true; label: L10n.zh ? "应用" : "Apply"; shortcut: "Enter"; clicked => { root.apply-crop(); } }
+            }
+        }
+    }
+}

@@ -1,0 +1,285 @@
+import { DisplaySettings } from "display-settings.slint";
+import { Palette, Theme, TypeScale, Metrics } from "theme.slint";
+import { L10n } from "l10n.slint";
+import { GhostButton, TabButton } from "controls.slint";
+import { SettingsAiPage } from "settings-ai.slint";
+import { SettingsShortcutsPage } from "settings-shortcuts.slint";
+import { SettingsAboutSection } from "settings-about.slint";
+import { SettingsModelsPage } from "settings-models.slint";
+import { AiSettings, LocalModels } from "ai-models.slint";
+import { Shortcuts } from "shortcut-models.slint";
+
+export component SettingsOverlay inherits Rectangle {
+    in-out property <bool> settings-open;
+    in-out property <int> settings-page: 0; // 0 = General, 1 = AI Engine, 2 = Shortcuts, 3 = Models
+    callback locale-changed(bool);
+    in property <string> monitor-name;
+    callback closed();
+
+    function dismiss() {
+        Shortcuts.cancel-recording();
+        root.settings-open = false;
+        AiSettings.closed();
+        root.closed();
+    }
+
+    init => {
+        modal-scope.focus();
+        if root.settings-page == 1 {
+            AiSettings.opened();
+        } else if root.settings-page == 3 {
+            LocalModels.opened();
+        }
+    }
+
+    changed settings-page => {
+        Shortcuts.cancel-recording();
+        if root.settings-page == 1 {
+            AiSettings.opened();
+        } else if root.settings-page == 3 {
+            LocalModels.opened();
+        } else {
+            modal-scope.focus();
+        }
+    }
+
+    width: 100%;
+    height: 100%;
+    z: 8;
+    background: Palette.scrim;
+
+    modal-scope := FocusScope {
+        width: 100%;
+        height: 100%;
+        key-pressed(ev) => {
+            if Shortcuts.recording-id != "" {
+                if ev.repeat {
+                    return accept;
+                }
+                if ev.text == Key.Escape {
+                    Shortcuts.cancel-recording();
+                    return accept;
+                }
+                Shortcuts.capture-key(
+                    ev.text,
+                    ev.modifiers.control,
+                    ev.modifiers.meta,
+                    ev.modifiers.shift,
+                    ev.modifiers.alt
+                );
+                return accept;
+            }
+            if ev.text == Key.Escape {
+                root.dismiss();
+                return accept;
+            }
+            return accept;
+        }
+
+        // Clicking dim backdrop closes settings
+        TouchArea {
+            clicked => { root.dismiss(); }
+        }
+
+        Rectangle {
+            width: min(parent.width - 48px, (root.settings-page == 1 || root.settings-page == 3) ? 680px : root.settings-page == 2 ? 580px : 480px);
+            height: min(parent.height - 48px, root.settings-page == 0 ? 566px : 560px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: Metrics.dialog-radius;
+            background: Palette.panel;
+
+            // Absorb clicks inside the dialog card
+            TouchArea {}
+
+            VerticalLayout {
+                padding: Metrics.inset;
+                spacing: Metrics.group;
+
+                // Header & tab switcher
+                HorizontalLayout {
+                    alignment: space-between;
+                    spacing: Metrics.group;
+                    Text {
+                        text: L10n.settings-title;
+                        font-size: TypeScale.heading;
+                        font-weight: 600;
+                        color: Palette.ink;
+                        vertical-alignment: center;
+                    }
+                    Rectangle {
+                        width: 312px;
+                        height: Metrics.tab + 2 * Metrics.compact;
+                        border-radius: Metrics.radius;
+                        background: Palette.bar;
+                        HorizontalLayout {
+                            padding: Metrics.compact;
+                            TabButton {
+                                segment: true;
+                                label: L10n.zh ? "通用" : "General";
+                                selected: root.settings-page == 0;
+                                clicked => { root.settings-page = 0; }
+                            }
+                            TabButton {
+                                segment: true;
+                                label: L10n.zh ? "AI 引擎" : "AI";
+                                selected: root.settings-page == 1;
+                                clicked => { root.settings-page = 1; }
+                            }
+                            TabButton {
+                                segment: true;
+                                label: L10n.zh ? "模型" : "Models";
+                                selected: root.settings-page == 3;
+                                clicked => { root.settings-page = 3; }
+                            }
+                            TabButton {
+                                segment: true;
+                                label: L10n.zh ? "快捷键" : "Keys";
+                                selected: root.settings-page == 2;
+                                clicked => { root.settings-page = 2; }
+                            }
+                        }
+                    }
+                    GhostButton {
+                        label: L10n.btn-close;
+                        clicked => { root.dismiss(); }
+                    }
+                }
+
+                if root.settings-page == 0 : Flickable {
+                    vertical-stretch: 1;
+                    min-height: 0px;
+                    preferred-height: 0px;
+                    mouse-drag-pan-enabled: false;
+                    content-width: self.width;
+                    content-height: max(self.height, general-body.preferred-height);
+
+                    general-body := VerticalLayout {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        spacing: Metrics.section;
+
+                        VerticalLayout {
+                            spacing: Metrics.gap;
+                            Text {
+                                text: L10n.zh ? "界面外观" : "APPEARANCE";
+                                font-size: TypeScale.caption;
+                                font-weight: 700;
+                                letter-spacing: 0.3px;
+                                color: Palette.muted;
+                            }
+                            HorizontalLayout {
+                                spacing: Metrics.gap;
+                                GhostButton {
+                                    horizontal-stretch: 1;
+                                    height: 30px;
+                                    label: L10n.zh ? "暗色" : "Dark";
+                                    active: Theme.dark;
+                                    clicked => { Theme.dark = true; }
+                                }
+                                GhostButton {
+                                    horizontal-stretch: 1;
+                                    height: 30px;
+                                    label: L10n.zh ? "浅色" : "Light";
+                                    active: !Theme.dark;
+                                    clicked => { Theme.dark = false; }
+                                }
+                            }
+                            Text {
+                                text: L10n.zh
+                                    ? "暗色使用炭黑控制台；浅色使用白色面板与中性灰画布。切换只影响界面，不改预览颜色。"
+                                    : "Dark uses a charcoal console; light uses white panels with a neutral gray canvas. Switching changes chrome only, never the rendered preview.";
+                                font-size: TypeScale.caption;
+                                wrap: word-wrap;
+                                color: Palette.muted;
+                            }
+                        }
+
+                        VerticalLayout {
+                            spacing: Metrics.gap;
+                            Text {
+                                text: L10n.settings-lang-section;
+                                font-size: TypeScale.caption;
+                                font-weight: 700;
+                                letter-spacing: 0.3px;
+                                color: Palette.muted;
+                            }
+                            HorizontalLayout {
+                                spacing: Metrics.gap;
+                                GhostButton {
+                                    horizontal-stretch: 1;
+                                    height: 30px;
+                                    label: "简体中文";
+                                    active: L10n.zh;
+                                    clicked => {
+                                        L10n.zh = true;
+                                        root.locale-changed(true);
+                                    }
+                                }
+                                GhostButton {
+                                    horizontal-stretch: 1;
+                                    height: 30px;
+                                    label: "English";
+                                    active: !L10n.zh;
+                                    clicked => {
+                                        L10n.zh = false;
+                                        root.locale-changed(false);
+                                    }
+                                }
+                            }
+                            Text {
+                                text: L10n.settings-lang-desc;
+                                font-size: TypeScale.caption;
+                                color: Palette.muted;
+                            }
+                        }
+
+                        DisplaySettings {}
+
+                        VerticalLayout {
+                            spacing: Metrics.related;
+                            Text {
+                                text: L10n.settings-engine-section;
+                                font-size: TypeScale.caption;
+                                font-weight: 700;
+                                letter-spacing: 0.3px;
+                                color: Palette.muted;
+                            }
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text { text: L10n.settings-working-space; font-size: TypeScale.caption; color: Palette.muted; }
+                                Text { text: L10n.settings-working-space-val; font-size: TypeScale.caption; color: Palette.body; }
+                            }
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text { text: L10n.settings-display-exit; font-size: TypeScale.caption; color: Palette.muted; }
+                                Text { text: root.monitor-name != "" ? root.monitor-name : L10n.settings-display-exit-val; max-width: 210px; overflow: elide; font-size: TypeScale.caption; color: Palette.body; }
+                            }
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text { text: L10n.settings-transport; font-size: TypeScale.caption; color: Palette.muted; }
+                                Text { text: L10n.settings-transport-val; font-size: TypeScale.caption; color: Palette.success; }
+                            }
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text { text: L10n.settings-sidecar; font-size: TypeScale.caption; color: Palette.muted; }
+                                Text { text: L10n.settings-sidecar-val; font-size: TypeScale.caption; color: Palette.body; }
+                            }
+                        }
+
+                        SettingsAboutSection {}
+                    }
+                }
+
+                if root.settings-page == 1 : SettingsAiPage {}
+
+                if root.settings-page == 2 : SettingsShortcutsPage {
+                    focus-recorder => { modal-scope.focus(); }
+                }
+
+                if root.settings-page == 3 : SettingsModelsPage {}
+            }
+        }
+    }
+}

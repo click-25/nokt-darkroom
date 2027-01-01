@@ -1,0 +1,76 @@
+import { Palette, TypeScale, Metrics } from "../theme.slint";
+import { L10n } from "../l10n.slint";
+import { GhostButton, DarkroomTextField } from "../controls.slint";
+import { AiSession } from "../ai-models.slint";
+// Keep sending and removing the pinned reference accessible at minimum size.
+export component AiComposer inherits VerticalLayout {
+        spacing: Metrics.compact;
+        if AiSession.configured && AiSession.input-mode == 0 : HorizontalLayout {
+            spacing: Metrics.compact;
+            Text {
+                horizontal-stretch: 1;
+                text: AiSession.reference-name != "" ? (L10n.zh ? "参考 · " : "Ref · ") + AiSession.reference-name
+                     : (L10n.zh ? "可直接自由调色" : "No reference needed");
+                overflow: elide;
+                font-size: TypeScale.caption;
+                color: AiSession.reference-name != "" ? Palette.accent-text : Palette.muted;
+                vertical-alignment: center;
+            }
+            if AiSession.reference-name == "" : GhostButton {
+                label: L10n.zh ? "以当前图为参考" : "Pin current look";
+                enabled: AiSession.can-pin-reference && !AiSession.is-busy && !AiSession.remote-vision-confirm-open && !AiSession.followup-confirm-open;
+                clicked => { AiSession.pin-reference(); }
+            }
+            if AiSession.reference-name != "" : GhostButton {
+                label: L10n.zh ? "移除参考" : "Remove";
+                enabled: !AiSession.is-busy && !AiSession.remote-vision-confirm-open && !AiSession.followup-confirm-open;
+                clicked => { AiSession.clear-reference(); }
+            }
+        }
+        if AiSession.send-blocked && AiSession.send-blocker-text != "" : Text {
+            text: AiSession.send-blocker-text;
+            font-size: TypeScale.caption;
+            color: Palette.muted;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: Metrics.compact;
+            prompt-field := DarkroomTextField {
+                horizontal-stretch: 1;
+                text <=> AiSession.prompt-draft;
+                label: L10n.zh ? "输入自然语言调色指令" : "Enter grading instruction";
+                placeholder: AiSession.input-mode == 0 ? (L10n.zh ? "可补充风格或要求…" : "Optional direction…")
+                    : (L10n.zh ? "输入要求或追问…" : "Enter a request…");
+                enabled: AiSession.configured;
+                focus-changed(f) => { AiSession.text-input-focused = f; }
+                escape-pressed => { AiSession.blur-inputs(); }
+                accepted => {
+                    if !AiSession.is-busy && !AiSession.send-blocked {
+                        AiSession.send-prompt(AiSession.prompt-draft);
+                    }
+                }
+            }
+            if !AiSession.is-busy : GhostButton {
+                primary: true;
+                height: Metrics.tab;
+                label: AiSession.input-mode == 0 && AiSession.prompt-draft == ""
+                    ? (AiSession.reference-name != "" ? (L10n.zh ? "参考调色" : "Match") : (L10n.zh ? "自由调色" : "Auto grade"))
+                    : (L10n.zh ? "发送" : "Send");
+                enabled: AiSession.configured && !AiSession.send-blocked;
+                clicked => { AiSession.send-prompt(AiSession.prompt-draft); }
+            }
+            if AiSession.is-busy : GhostButton {
+                height: Metrics.tab;
+                label: L10n.zh ? "停止" : "Stop";
+                clicked => { AiSession.stop-request(); }
+            }
+        }
+        if AiSession.has-session : HorizontalLayout {
+            alignment: end;
+            GhostButton {
+                height: 20px;
+                label: L10n.zh ? "清空会话" : "Clear session";
+                clicked => { AiSession.clear-session(); }
+            }
+        }
+    }

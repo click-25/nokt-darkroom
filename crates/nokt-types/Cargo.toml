@@ -1,0 +1,13 @@
+[package]
+name = "nokt-types"
+description = "L0: Pure domain types and versioned sidecar schema for Nokt"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true

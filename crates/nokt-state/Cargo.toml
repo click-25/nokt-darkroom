@@ -1,0 +1,31 @@
+[package]
+name = "nokt-state"
+description = "L4: UI-agnostic application state machine, directory scanner, LRU cache, undo/redo, and cancellable decode queue"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { workspace = true, features = ["rc"] }
+serde_json.workspace = true
+nokt-types.workspace = true
+nokt-color.workspace = true
+nokt-raw.workspace = true
+nokt-ai.workspace = true
+lru.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+tempfile.workspace = true
+image.workspace = true
+bytemuck.workspace = true
+half.workspace = true
+crc32fast = "1.5"
+fs2 = "0.4.3"
+moxcms = "0.8.2"
+tiff = "0.11.3"
+trash = { version = "=5.4.2", default-features = false, features = ["coinit_apartmentthreaded", "freedesktop"] }

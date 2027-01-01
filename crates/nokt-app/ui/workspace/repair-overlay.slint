@@ -1,0 +1,114 @@
+import { Palette } from "../theme.slint";
+import { Retouch } from "../inspector/retouch.slint";
+import { EditActions } from "../inspector/bindings.slint";
+
+component PinRing inherits Rectangle {
+    in property <length> cx;
+    in property <length> cy;
+    in property <length> radius;
+    in property <color> ink: Palette.on-overlay;
+    in property <bool> dot: true;
+    x: root.cx - self.width / 2;
+    y: root.cy - self.height / 2;
+    width: max(7px, root.radius * 2);
+    height: self.width;
+    border-radius: self.width / 2;
+    border-width: 1px;
+    border-color: root.ink;
+    background: transparent;
+    Rectangle {
+        x: -1px;
+        y: -1px;
+        width: parent.width + 2px;
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 1px;
+        border-color: Palette.overlay;
+    }
+    if root.dot : Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 5px;
+        height: 5px;
+        border-radius: self.width / 2;
+        border-width: 1px;
+        border-color: Palette.overlay;
+        background: root.ink;
+    }
+}
+
+export component RepairOverlay inherits Rectangle {
+    callback scroll-zoom(length, length, length);
+    callback pan-begin(length, length);
+    callback pan-move(length, length);
+
+    for pin[index] in Retouch.pins : Rectangle {
+        width: 100%;
+        height: 100%;
+        property <bool> selected: index == Retouch.selected;
+        if index == Retouch.selected : Path {
+            width: root.width;
+            height: root.height;
+            viewbox-width: root.width / 1px;
+            viewbox-height: root.height / 1px;
+            stroke: Palette.glass-accent;
+            stroke-width: 1px;
+            MoveTo { x: root.width / 1px * pin.cx; y: root.height / 1px * pin.cy; }
+            LineTo { x: root.width / 1px * pin.sx; y: root.height / 1px * pin.sy; }
+        }
+        if index == Retouch.selected : PinRing {
+            cx: pin.sx * root.width;
+            cy: pin.sy * root.height;
+            radius: pin.radius * root.height;
+            ink: Palette.glass-accent;
+        }
+        PinRing {
+            cx: pin.cx * root.width;
+            cy: pin.cy * root.height;
+            radius: parent.selected ? pin.radius * root.height : 4px;
+        }
+    }
+
+    if tool.has-hover && !tool.pressed : PinRing {
+        cx: tool.mouse-x;
+        cy: tool.mouse-y;
+        radius: Retouch.radius * 0.01 * root.height;
+        dot: false;
+    }
+    tool := TouchArea {
+        property <float> u: clamp(self.mouse-x / max(self.width, 1px), 0, 1);
+        property <float> v: clamp(self.mouse-y / max(self.height, 1px), 0, 1);
+        property <length> start-x;
+        property <length> start-y;
+        property <bool> panning;
+        property <int> handle: -1;
+        mouse-cursor: self.panning ? MouseCursor.grabbing : MouseCursor.crosshair;
+        scroll-event(e) => {
+            if self.handle < 0 { root.scroll-zoom(self.mouse-x, self.mouse-y, e.delta-y); }
+            return accept;
+        }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                self.start-x = self.mouse-x;
+                self.start-y = self.mouse-y;
+                self.handle = Retouch.begin(self.u, self.v, self.width / max(1px, self.height), 7px / max(1px, self.height));
+            } else if e.kind == PointerEventKind.down && (e.button == PointerEventButton.middle || e.button == PointerEventButton.right) {
+                self.panning = true;
+                root.pan-begin(self.mouse-x, self.mouse-y);
+            } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                self.panning = false;
+                if self.handle >= 0 {
+                    self.handle = -1;
+                    EditActions.edit-committed();
+                }
+            }
+        }
+        moved => {
+            if self.panning {
+                root.pan-move(self.mouse-x, self.mouse-y);
+            } else if self.handle >= 0 && abs(self.mouse-x - self.start-x) + abs(self.mouse-y - self.start-y) > 2px {
+                Retouch.move-pin(self.handle == 1, self.u, self.v);
+            }
+        }
+    }
+}

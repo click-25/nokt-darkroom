@@ -1,0 +1,60 @@
+import { Palette, TypeScale, Metrics } from "../theme.slint";
+import { L10n } from "../l10n.slint";
+import { UiLabel } from "../controls.slint";
+import { Workspaces } from "recent.slint";
+import { HoverHint } from "../tooltip.slint";
+import { WindowDragArea } from "../window-buttons.slint";
+
+export component CardStatus inherits Rectangle {
+    in property <bool> integrated;
+    callback toggle-maximize();
+    in property <string> title;
+    in property <bool> library;
+    in property <int> stage: Workspaces.offline-stage;
+    private property <string> counts: Workspaces.offline-done + "/" + Workspaces.offline-total;
+    private property <string> latest: Workspaces.new-ready + "/" + Workspaces.new-total;
+    private property <bool> show-new: !root.library && Workspaces.new-total > 0;
+    private property <bool> new-ready: root.show-new && Workspaces.new-ready == Workspaces.new-total;
+    private property <bool> failed: root.stage >= 4 || Workspaces.new-failed > 0;
+    private property <string> summary: root.stage == 5 ? (L10n.zh ? "空间不足 · 已暂停" : "Low disk space")
+        : root.show-new && (root.stage != 4 || Workspaces.new-failed > 0)
+            ? (Workspaces.new-total >= 1000 ? (L10n.zh ? "新片 " : "New ")
+            : (L10n.zh ? "新片可离线 " : "New offline ")) + root.latest
+        : root.stage > 0 ? (Workspaces.offline-total >= 1000 ? (L10n.zh ? "离线 " : "Card ")
+            : (L10n.zh ? "整卡可离线 " : "Card ready ")) + root.counts
+        : root.title;
+    height: Metrics.titlebar;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    UiLabel {
+        width: parent.width;
+        height: parent.height;
+        text: Workspaces.active-imported ? (L10n.zh ? "已导入 · 可导出" : "Imported · Full size")
+            : Workspaces.offline ? (L10n.zh ? "离线 · 插卡导出" : "Editing offline") : root.summary;
+        font-size: TypeScale.caption;
+        font-weight: 400;
+        color: Workspaces.offline ? Palette.body : root.failed ? Palette.error
+            : root.new-ready || root.stage == 3 ? Palette.success : Palette.muted;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    title-area := WindowDragArea {
+        enabled: root.integrated;
+        toggle-maximize => { root.toggle-maximize(); }
+    }
+    HoverHint {
+        active: title-area.hovered && (root.stage > 0 || Workspaces.offline);
+        label: root.title + "   ·   " + (Workspaces.active-imported ? (L10n.zh ? "这张照片已导入，拔卡后也可全尺寸导出" : "This original is available for full-size export offline.")
+            : Workspaces.offline ? (L10n.zh ? "调整保存在本机，插回原卡即可导出" : "Edits saved locally. Reconnect the card to export.")
+            : (L10n.zh ? "整卡可离线 " : "Card offline ") + root.counts + "   ·   " + (
+            root.stage == 3 ? (L10n.zh ? "预览仅供编辑，请另行备份原片" : "Back up originals separately.")
+            : root.stage == 5 ? (L10n.zh ? "释放磁盘空间后重新打开相机卡" : "Free disk space and reopen the card")
+            : root.failed ? (L10n.zh ? "部分预览生成失败，重新打开相机卡可重试" : "Reopen the card to retry missing previews")
+            : (L10n.zh ? "正在准备离线预览" : "Preparing offline previews")));
+        anchor-x: root.absolute-position.x;
+        anchor-y: root.absolute-position.y;
+        anchor-w: root.width;
+        anchor-h: root.height;
+    }
+}

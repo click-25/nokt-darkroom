@@ -1,0 +1,150 @@
+import { L10n } from "../l10n.slint";
+import { Toolbar } from "../toolbar.slint";
+import { Inspector } from "../inspector/panel.slint";
+import { LibraryPanel } from "library-panel.slint";
+import { Culling } from "culling.slint";
+import { CropPanel } from "crop.slint";
+import { CropTools } from "crop-tools.slint";
+
+export component ConsoleRail inherits Rectangle {
+    in property <bool> integrated-titlebar;
+    in property <int> photo-count;
+    in-out property <int> view-mode;
+    in property <bool> can-undo;
+    in property <bool> can-redo;
+    in property <bool> is-neutral;
+    in property <bool> has-disk-photo;
+    in property <bool> empty-library;
+    in-out property <bool> settings-open;
+    in property <bool> busy;
+    in property <string> export-status;
+    in property <int> decode-stage;
+    in property <bool> cropping;
+    in-out property <bool> export-menu;
+    in property <string> photo-title;
+    in property <bool> picking;
+    in property <string> resolution-text;
+    in property <int> visible-index;
+    in property <int> visible-count;
+    in property <string> monitor-name;
+    in property <bool> hide-panel;
+    in property <bool> focused-view;
+    in property <float> crop-left;
+    in property <float> crop-top;
+    in property <float> crop-right;
+    in property <float> crop-bottom;
+    in property <float> image-aspect;
+    in property <length> window-width;
+    in property <length> window-height;
+    in property <bool> tone-modified;
+    in property <bool> curves-modified;
+    in property <bool> color-modified;
+    in property <bool> masks-modified;
+    in property <bool> detail-modified;
+    in property <int> compare-mode;
+    in property <image> histogram-image;
+    in-out property <int> active-tab;
+    in property <int> active-photo-index;
+    in-out property <bool> show-clipping;
+
+    callback toggle-maximize();
+    callback view-mode-changed(int);
+    callback open-file-requested();
+    callback open-folder-requested();
+    callback undo-requested();
+    callback redo-requested();
+    callback reset-all();
+    callback cancel-task();
+    callback save-sidecar-requested();
+    callback photo-opened(int);
+    callback begin-crop();
+    callback cancel-crop();
+    callback apply-crop();
+    callback tab-changed(int);
+    callback restore-focus();
+
+    background: transparent;
+
+    VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        spacing: 0px;
+
+        Toolbar {
+            z: 2;
+            integrated: root.integrated-titlebar;
+            toggle-maximize => { root.toggle-maximize(); }
+            photo-count: root.photo-count;
+            view-mode <=> root.view-mode;
+            view-mode-changed(arg0) => { root.view-mode-changed(arg0); }
+            open-file-requested => { root.open-file-requested(); }
+            open-folder-requested => { root.open-folder-requested(); }
+            can-undo: root.cropping ? CropTools.can-undo : root.can-undo;
+            undo-requested => { if root.cropping { CropTools.undo(); } else { root.undo-requested(); } }
+            can-redo: root.cropping ? CropTools.can-redo : root.can-redo;
+            redo-requested => { if root.cropping { CropTools.redo(); } else { root.redo-requested(); } }
+            is-neutral: root.is-neutral;
+            reset-all => { root.reset-all(); }
+            has-disk-photo: root.has-disk-photo && !root.empty-library;
+            settings-open <=> root.settings-open;
+            busy: root.busy;
+            export-status: root.export-status;
+            cancel-task => { root.cancel-task(); }
+            decode-stage: root.decode-stage;
+            cropping: root.cropping;
+            export-menu <=> root.export-menu;
+            save-sidecar-requested => { root.save-sidecar-requested(); }
+            photo-title: root.empty-library
+                ? (Culling.matched-count > 0 ? (L10n.zh ? "已折叠" : "Collapsed") : (L10n.zh ? "无匹配" : "No matches"))
+                : root.photo-title;
+        }
+
+        if root.view-mode == 1 && root.has-disk-photo : LibraryPanel {
+            vertical-stretch: 1;
+            busy: root.busy;
+            picking: root.picking;
+            resolution-text: root.resolution-text;
+            index: root.visible-index;
+            count: root.visible-count;
+            monitor-name: root.monitor-name;
+            develop => { root.photo-opened(root.active-photo-index); }
+        }
+
+        if root.view-mode == 0 && (root.cropping || (!root.hide-panel && !root.focused-view)) : Inspector {
+            vertical-stretch: 1;
+            min-height: 0px;
+            cropping: root.cropping;
+            crop-modified: CropTools.is-modified(root.crop-left, root.crop-top, root.crop-right, root.crop-bottom);
+            cancel-crop => { root.cancel-crop(); }
+            can-crop: root.has-disk-photo && root.decode-stage == 0 && root.compare-mode == 0;
+            begin-crop => { root.begin-crop(); }
+            window-height: root.window-height;
+            tone-modified: root.tone-modified;
+            curves-modified: root.curves-modified;
+            color-modified: root.color-modified;
+            masks-modified: root.masks-modified;
+            detail-modified: root.detail-modified;
+            window-width: root.window-width;
+            histogram-image: root.histogram-image;
+            can-adjust-histogram: root.has-disk-photo && root.decode-stage == 0
+                && !root.cropping && root.compare-mode != 2;
+            active-tab <=> root.active-tab;
+            tab-changed(arg0) => { root.tab-changed(arg0); }
+            monitor-name: root.monitor-name;
+            resolution-text: root.resolution-text;
+            active-photo-index: root.active-photo-index;
+            photo-count: root.photo-count;
+            show-clipping <=> root.show-clipping;
+            has-disk-photo: root.has-disk-photo;
+
+            if root.cropping : CropPanel {
+                image-aspect: root.image-aspect;
+                cancel-crop => { root.cancel-crop(); }
+                apply-crop => { root.apply-crop(); }
+                restore-focus => { root.restore-focus(); }
+            }
+        }
+    }
+}
