@@ -103,6 +103,13 @@ jobs:
           Remove-Item -LiteralPath $pfxPath -Force
           "thumbprint=$($cert.Thumbprint)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
+      - name: Ensure Inno Setup is available
+        shell: pwsh
+        run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") -and !(Get-Command iscc.exe -ErrorAction SilentlyContinue)) {
+            choco install innosetup -y --no-progress
+          }
+
       - name: Build and package Windows portable ZIP & installer
         shell: pwsh
         env:
@@ -198,10 +205,11 @@ jobs:
         run: |
           cd release-assets
           cat *.sha256 | tr -d '\r' | sort -k2 > SHA256SUMS.txt
-          cat SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
 
       - name: Create GitHub Release
         env:
+          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${GITHUB_REF_NAME}" \

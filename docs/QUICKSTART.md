@@ -13,12 +13,12 @@
 | **Windows** | Windows 10 / 11 (x64) | DirectX 12 or Vulkan (`wgpu`) |
 | **macOS** | macOS 12 Monterey+ (Apple Silicon `arm64` / Intel `x86_64`) | Metal (`wgpu`) |
 
-### 2. Install a binary when available
+### 2. Install Nokt
 
-If no binaries are listed on GitHub Releases, build from source using section 3. Otherwise, follow these steps.
+Download from [GitHub Releases](https://github.com/click-25/nokt-darkroom/releases). The macOS package requires Apple Silicon. For Intel Macs, see section 3.
 
 1. Choose an archive or installer for your platform.
-   - **Windows**: `Nokt-<version>-windows-x64.zip` (portable) or `Nokt-<version>-windows-x64-setup.exe` (Inno Setup installer with optional *Open with Nokt* context menu & RAW associations).
+   - **Windows**: `Nokt-<version>-windows-x64-portable.zip` (portable) or `Nokt-<version>-windows-x64-setup.exe` (Inno Setup installer with optional *Open with Nokt* context menu & RAW associations).
    - **macOS**: `Nokt-<version>-macos-<arch>.dmg` — open the disk image and drag `Nokt.app` into `/Applications`.
 2. Verify the download against the release `SHA256SUMS.txt`.
 3. Launch Nokt. No account, no license key, and no catalog import are required.
@@ -71,7 +71,7 @@ Default packages ship clean with **zero bundled AI weights, ONNX Runtime, or ext
 
 ### 2. 下载发行版或源码构建
 
-- **发行版**  若 GitHub Releases 尚无安装包，请按下方步骤从源码构建。发布后可下载 Windows 便携版 ZIP / 安装包（Setup）或 macOS `.dmg`，核对 `SHA256SUMS.txt` 后直接运行，无需注册账号或导入图库。
+- **发行版**  从 [GitHub Releases](https://github.com/click-25/nokt-darkroom/releases) 下载 Windows 便携版 ZIP / 安装包（Setup）或 Apple 芯片 Mac 的 `.dmg`，核对 `SHA256SUMS.txt` 后直接运行，无需注册账号或导入图库。
 - **源码构建**（需 Rust `1.95+`）：
   ```powershell
   cargo run -p nokt-app                    # 开发模式运行

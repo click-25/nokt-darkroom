@@ -1,12 +1,8 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/nokt-banner-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/nokt-banner-light.svg" />
-  <img alt="Nokt — Native RAW darkroom for Windows and macOS" src="docs/assets/nokt-banner-dark.svg" width="100%" />
-</picture>
+<img alt="Nokt — Native RAW darkroom for Windows and macOS" src="docs/assets/nokt-social-preview.png" width="100%" />
 
-<br />
+**[Download for Windows x64 and macOS (Apple Silicon)](https://github.com/click-25/nokt-darkroom/releases)**
 
 **English** &nbsp;·&nbsp; [简体中文](README.zh-CN.md)
 

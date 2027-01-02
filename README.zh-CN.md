@@ -1,12 +1,8 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/nokt-banner-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/nokt-banner-light.svg" />
-  <img alt="Nokt — 面向 Windows 与 macOS 的极简 16-bit 场景线性原生 RAW 暗房软件" src="docs/assets/nokt-banner-dark.svg" width="100%" />
-</picture>
+<img alt="Nokt — 面向 Windows 与 macOS 的极简 16-bit 场景线性原生 RAW 暗房软件" src="docs/assets/nokt-social-preview.png" width="100%" />
 
-<br />
+**[下载 Windows x64 和 macOS（Apple 芯片）版本](https://github.com/click-25/nokt-darkroom/releases)**
 
 [English](README.md) &nbsp;·&nbsp; **简体中文**
 

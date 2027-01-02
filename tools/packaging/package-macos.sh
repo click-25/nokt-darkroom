@@ -90,7 +90,7 @@ read_workspace_version() {
     /^\[workspace\.package\]/ { in_section = 1; next }
     /^\[/ && in_section { exit }
     in_section && /^[[:space:]]*version[[:space:]]*=/ {
-      gsub(/.*"/, ""); gsub(/".*/, ""); print; exit
+      split($0, fields, /"/); print fields[2]; exit
     }
   ' "${REPO_ROOT}/Cargo.toml"
 }
