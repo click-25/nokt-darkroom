@@ -4,6 +4,7 @@ These notes apply to the development build. See [camera and format support](COMP
 
 | What you might see | What to do |
 | --- | --- |
+| On Windows, the window briefly restarts and may have square corners. | Nokt retried presentation through HWND after the first surface failed. Check `%TEMP%\Nokt-startup-*.log` locally and redact personal paths before sharing. |
 | An embedded camera preview appears, then the photo changes color. | Wait for the 16-bit linear preview before judging exposure or color. The first image may be the camera's own JPEG rendering. |
 | A thumbnail opens but the full RAW fails to decode. | Check the exact camera and compression setting. Nikon HE and HE* may require a compatible LibRaw build. A file extension alone cannot establish support. |
 | A large photo looks softer at high zoom, or full-size export fails. | The viewport may use a smaller preview to fit the GPU's texture limit. Export still needs the source and sufficient device memory. Try a smaller output if possible. |

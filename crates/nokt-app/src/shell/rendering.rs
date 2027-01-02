@@ -199,6 +199,10 @@ pub(super) fn bind(
     let session = Arc::downgrade(session_slot);
     let mut generation = nokt_state::CancellationToken::new();
     window.window().set_rendering_notifier(move |event, api| {
+        #[cfg(windows)]
+        if matches!(event, slint::RenderingState::AfterRendering) {
+            crate::startup::frame_ready();
+        }
         if matches!(event, slint::RenderingState::RenderingTeardown) {
             generation.cancel();
             if let Some(slot) = session.upgrade()

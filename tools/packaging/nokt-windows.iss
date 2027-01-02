@@ -2,13 +2,13 @@
 ; Invoked via tools\packaging\package-windows.ps1 -BuildInstaller
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.1.0"
+  #define MyAppVersion "0.1.1"
 #endif
 #ifndef RepoRoot
   #define RepoRoot "..\.."
 #endif
 #ifndef StageDir
-  #define StageDir "..\..\dist\stage\Nokt-0.1.0-windows-x64"
+  #define StageDir "..\..\dist\stage\Nokt-0.1.1-windows-x64"
 #endif
 #ifndef OutputDir
   #define OutputDir "..\..\dist"

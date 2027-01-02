@@ -84,6 +84,11 @@ fn create_window() -> Result<DarkroomWindow, slint::PlatformError> {
             CornerPreference, WindowAttributesExtWindows,
         };
         backend.with_winit_window_attributes_hook(|attributes| {
+            if crate::startup::uses_hwnd() {
+                return attributes
+                    .with_transparent(false)
+                    .with_corner_preference(CornerPreference::Round);
+            }
             attributes
                 .with_transparent(true)
                 .with_corner_preference(CornerPreference::DoNotRound)

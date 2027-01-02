@@ -3197,7 +3197,7 @@ dependencies = [
 
 [[package]]
 name = "nokt-ai"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
  "half",
@@ -3218,7 +3218,7 @@ dependencies = [
 
 [[package]]
 name = "nokt-app"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "embed-resource",
  "nokt-color",
@@ -3234,7 +3234,7 @@ dependencies = [
 
 [[package]]
 name = "nokt-color"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bytemuck",
  "half",
@@ -3245,7 +3245,7 @@ dependencies = [
 
 [[package]]
 name = "nokt-gpu"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bytemuck",
  "half",
@@ -3258,7 +3258,7 @@ dependencies = [
 
 [[package]]
 name = "nokt-raw"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bytemuck",
  "half",
@@ -3276,7 +3276,7 @@ dependencies = [
 
 [[package]]
 name = "nokt-state"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bytemuck",
  "crc32fast",
@@ -3300,7 +3300,7 @@ dependencies = [
 
 [[package]]
 name = "nokt-types"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
 ]

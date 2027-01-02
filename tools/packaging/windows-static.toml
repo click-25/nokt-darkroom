@@ -1,0 +1,3 @@
+# Keep the MSVC runtime inside the Windows executable, including portable builds.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

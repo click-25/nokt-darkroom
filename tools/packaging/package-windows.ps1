@@ -121,7 +121,7 @@ if (-not $SkipBuild) {
     Push-Location -LiteralPath $repoRoot
     try {
         Write-Host 'Building release binary (nokt-app)...'
-        & cargo build --release -p nokt-app
+        & cargo build --config tools/packaging/windows-static.toml --locked --release --target x86_64-pc-windows-msvc -p nokt-app
         if ($LASTEXITCODE -ne 0) {
             throw "cargo build failed (exit code $LASTEXITCODE)"
         }
@@ -131,12 +131,13 @@ if (-not $SkipBuild) {
 }
 
 if ([string]::IsNullOrWhiteSpace($BinaryPath)) {
-    $BinaryPath = Join-Path $repoRoot 'target\release\nokt-app.exe'
+    $BinaryPath = Join-Path $repoRoot 'target\x86_64-pc-windows-msvc\release\nokt-app.exe'
 }
 if (-not (Test-Path -LiteralPath $BinaryPath)) {
     throw "Release binary not found at $BinaryPath. Run without -SkipBuild or pass -BinaryPath."
 }
 
+& (Join-Path $PSScriptRoot 'check-windows-runtime.ps1') -BinaryPath $BinaryPath
 New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
 $stageName = "Nokt-$version-windows-x64"
 $stageDir = Join-Path $OutputDir "stage\$stageName"

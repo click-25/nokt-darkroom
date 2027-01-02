@@ -22,7 +22,14 @@ mod slint_ui {
 }
 
 mod shell;
+#[cfg(windows)]
+mod startup;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(windows)]
+    {
+        startup::run(shell::run)
+    }
+    #[cfg(not(windows))]
     shell::run()
 }

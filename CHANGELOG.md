@@ -6,7 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ---
 
-## [Unreleased]
+## [0.1.1]
+
+### Fixed
+- Windows installer and portable builds statically link the Visual C++ runtime. Packaging checks the executable imports before distribution.
+- On an initial DX12 surface configuration failure, Nokt retries once with HWND presentation. Compatible systems retain the default transparent window. Startup failures show an error and attempt to write a local diagnostic log.
+- macOS packaging reserves extra filesystem space for the DMG. The release workflow checks the version in the tag and artifact names.
+
+Windows 安装版与便携版内置运行库。部分虚拟桌面首次创建显示窗口失败时，程序会自动重试一次，窗口可能显示为直角。
+
+## [0.1.0] — First public release
 
 ### Added
 - **In-App Offline AI Model Manager (`Settings → Models`, ADR 0049)**:
@@ -34,7 +43,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ---
 
-## [0.1.0] — Initial Feature Milestone (Pre-Release Foundation)
+### Initial feature milestone
 
 ### Highlights
 - **6-Layer Pure-Rust Darkroom Architecture (`#![forbid(unsafe_code)]`)**: `nokt-types` (L0) → `nokt-color` (L1) → `nokt-raw` / `nokt-ai` (L2) → `nokt-gpu` (L3) → `nokt-state` (L4) → `nokt-app` (L5), enforced by CI and `code_size_guard`.

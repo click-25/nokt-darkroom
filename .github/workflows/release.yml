@@ -37,6 +37,14 @@ jobs:
       - name: Cache Cargo registry and build artifacts
         uses: Swatinem/rust-cache@v2
 
+      - name: Check release tag against the application version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          version=$(cargo pkgid --locked -p nokt-app)
+          version="${version##*#}"
+          test "v${version##*@}" = "$GITHUB_REF_NAME"
+
       - name: Check formatting
         run: cargo fmt --all -- --check
 
@@ -204,6 +212,12 @@ jobs:
       - name: Combine SHA256SUMS
         run: |
           cd release-assets
+          version="${GITHUB_REF_NAME#v}"
+          for suffix in windows-x64-portable.zip windows-x64-setup.exe macos-arm64.dmg; do
+            asset="Nokt-$version-$suffix"
+            test -s "$asset"
+            test -s "$asset.sha256"
+          done
           cat *.sha256 | tr -d '\r' | sort -k2 > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
 
@@ -218,4 +232,9 @@ jobs:
             release-assets/*.dmg \
             release-assets/SHA256SUMS.txt \
             --title "Nokt ${GITHUB_REF_NAME}" \
-            --generate-notes
+            --verify-tag \
+            --notes "Windows x64: run the setup EXE or extract the portable ZIP. Apple Silicon: open the DMG and drag Nokt to Applications. Verify downloads with SHA256SUMS.txt.
+
+          Windows 用户可选择安装版 EXE 或便携版 ZIP。Apple 芯片 Mac 请使用 DMG。首次打开时系统可能提示签名或公证问题。
+
+          [Changes / 更新记录](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/CHANGELOG.md) · [Quick start / 快速上手](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/docs/QUICKSTART.md)"
