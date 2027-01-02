@@ -315,7 +315,12 @@ cp "${REPO_ROOT}/THIRD_PARTY_NOTICES.md" "${DMG_STAGE}/THIRD_PARTY_NOTICES.md"
 
 rm -f "${DMG_PATH}"
 echo "Creating compressed disk image: ${DMG_PATH}"
+# Allow room for filesystem metadata and temporary copies during image creation.
+STAGE_KIB="$(du -sk "${DMG_STAGE}" | awk '{print $1}')"
+IMAGE_MIB=$((STAGE_KIB / 1024 + 128))
 hdiutil create \
+  -fs HFS+ \
+  -size "${IMAGE_MIB}m" \
   -volname "Nokt ${VERSION}" \
   -srcfolder "${DMG_STAGE}" \
   -ov \
